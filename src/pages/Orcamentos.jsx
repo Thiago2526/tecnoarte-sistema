@@ -155,7 +155,6 @@ function QuoteEditor({ quote, onClose, onSaved }) {
 
 function guessService(items) {
   const t = items.map((i) => (i.description + ' ' + (i.details || '')).toLowerCase()).join(' ')
-  if (/lumin|led|abajur|ilumina/.test(t)) return 'iluminacao'
   if (/3d|filamento|pla|petg|miniatura/.test(t)) return 'impressao_3d'
   if (/caneca|azulejo|sublima|squeeze|copo/.test(t)) return 'sublimacao'
   if (/camis|bon[eé]|ecobag|uniforme/.test(t)) return 'camiseta'

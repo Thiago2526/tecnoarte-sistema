@@ -1,7 +1,6 @@
 export const SERVICE_TYPES = [
   { value: 'laser_gravacao', label: 'Gravação a laser', color: '#f97316' },
   { value: 'laser_corte', label: 'Corte a laser (MDF/acrílico)', color: '#fb923c' },
-  { value: 'iluminacao', label: 'Iluminação / Luminária LED', color: '#eab308' },
   { value: 'impressao_3d', label: 'Impressão 3D', color: '#8b5cf6' },
   { value: 'grafica', label: 'Gráfica (cartões, panfletos, banners)', color: '#0ea5e9' },
   { value: 'laminacao', label: 'Laminação / plastificação', color: '#38bdf8' },
@@ -33,7 +32,6 @@ export const statusInfo = (v) => ORDER_STATUS.find((s) => s.value === v) || { la
 export const CHECKLIST_TEMPLATES = {
   laser_gravacao: ['Receber arte/foto do cliente', 'Vetorizar / ajustar arte', 'Enviar prévia para aprovação', 'Teste de potência no material', 'Gravar', 'Limpar e embalar'],
   laser_corte: ['Receber medidas', 'Desenhar arquivo de corte', 'Aprovar prévia', 'Cortar', 'Lixar / montar / colar', 'Embalar'],
-  iluminacao: ['Definir arte e cor do LED', 'Gravar acrílico', 'Cortar base (MDF)', 'Montar fita LED / fonte / controle', 'Testar acendimento', 'Embalar com manual'],
   impressao_3d: ['Modelo 3D recebido / criado', 'Fatiar (filamento, tempo)', 'Imprimir', 'Retirar suportes / acabamento', 'Pintura (se houver)', 'Embalar'],
   grafica: ['Arte recebida / criada', 'Aprovação da arte', 'Imprimir', 'Refile / corte / laminação', 'Embalar'],
   silhouette: ['Arte vetorizada', 'Aprovação', 'Recortar', 'Retirar excesso (depilar)', 'Aplicar transfer', 'Embalar'],
@@ -48,7 +46,7 @@ export const CHECKLIST_TEMPLATES = {
 
 export const AREAS = [
   { value: 'papelaria', label: 'Papelaria' }, { value: 'armarinho', label: 'Armarinho' }, { value: 'grafica', label: 'Gráfica' },
-  { value: 'laser', label: 'Laser' }, { value: 'iluminacao', label: 'Iluminação' }, { value: 'impressao3d', label: 'Impressão 3D' },
+  { value: 'laser', label: 'Laser' }, { value: 'impressao3d', label: 'Impressão 3D' },
   { value: 'silhouette', label: 'Silhouette' }, { value: 'sublimacao', label: 'Sublimação' }, { value: 'camisetas', label: 'Camisetas' },
   { value: 'festas', label: 'Festas' }, { value: 'brindes', label: 'Brindes' }, { value: 'materia_prima', label: 'Matéria-prima' },
 ]

@@ -45,7 +45,7 @@ export default function Login() {
           <ul>
             <li><ScanBarcode size={20} /> Frente de caixa com leitor de código de barras</li>
             <li><FileText size={20} /> Orçamentos que viram encomendas com um clique</li>
-            <li><Hammer size={20} /> Produção de laser, 3D, iluminação, sublimação e gráfica</li>
+            <li><Hammer size={20} /> Produção de laser, 3D, laminação, sublimação e gráfica</li>
             <li><Boxes size={20} /> Estoque de papelaria, armarinho e matéria-prima</li>
             <li><Wallet size={20} /> Financeiro, caixa e cupom fiscal</li>
           </ul>

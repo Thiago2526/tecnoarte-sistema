@@ -4,7 +4,6 @@ alter table public.ta_settings add column if not exists accent_color text;
 
 insert into public.ta_categories (name, area, color)
 select v.name, v.area, v.color from (values
-  ('Iluminação (luminárias LED personalizadas)', 'iluminacao', '#facc15'),
   ('Letreiros e placas', 'laser', '#f59e0b'),
   ('Topos de bolo e festas', 'festas', '#f43f5e'),
   ('Convites e papelaria personalizada', 'grafica', '#a855f7'),
