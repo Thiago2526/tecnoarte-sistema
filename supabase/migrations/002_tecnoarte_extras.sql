@@ -1,4 +1,4 @@
--- Cores da marca, categorias extras (iluminação, laminação, festas, brindes…) e endurecimento de segurança
+-- Cores da marca, categorias extras (laminação, festas, brindes…) e endurecimento de segurança
 alter table public.ta_settings add column if not exists brand_color text;
 alter table public.ta_settings add column if not exists accent_color text;
 
