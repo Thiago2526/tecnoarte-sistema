@@ -1,0 +1,1 @@
+{ "name": "Tecnoarte Sistema", "short_name": "Tecnoarte", "start_url": "./", "display": "standalone", "background_color": "#f6f5fb", "theme_color": "#4c1d95", "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }] }
