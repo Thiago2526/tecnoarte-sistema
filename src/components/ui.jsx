@@ -251,3 +251,39 @@ export function ProductSearch({ onPick, placeholder = 'Adicionar produto ou serv
     </div>
   )
 }
+
+/** Busca só itens marcados como matéria-prima */
+export function MaterialSearch({ onPick, placeholder = 'Adicionar matéria-prima (filamento, MDF, copo, acrílico…)' }) {
+  const [term, setTerm] = useState('')
+  const [list, setList] = useState([])
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const t = setTimeout(async () => {
+      let qy = supabase.from('ta_products').select('id,name,cost,unit,stock,barcode').eq('active', true).eq('is_material', true).order('name').limit(12)
+      if (term) qy = qy.or(`name.ilike.%${term}%,barcode.eq.${term},sku.ilike.%${term}%`)
+      const { data } = await qy
+      setList(data || [])
+    }, 180)
+    return () => clearTimeout(t)
+  }, [term, open])
+  return (
+    <div style={{ position: 'relative' }}>
+      <div className="input-icon"><Search size={16} />
+        <input className="input" placeholder={placeholder} value={term}
+          onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 180)}
+          onChange={(e) => setTerm(e.target.value)} />
+      </div>
+      {open && (
+        <div className="scan-results" style={{ top: 44 }}>
+          {list.map((p) => (
+            <button type="button" key={p.id} onMouseDown={() => { onPick(p); setTerm('') }}>
+              <div className="grow"><b>{p.name}</b><div className="muted small">Estoque: {Number(p.stock).toLocaleString('pt-BR')} {p.unit} · custo {money(p.cost)}/{p.unit}</div></div>
+            </button>
+          ))}
+          {!list.length && <div className="muted small" style={{ padding: 12 }}>Nenhuma matéria-prima encontrada. Cadastre em Produtos marcando “é matéria-prima”.</div>}
+        </div>
+      )}
+    </div>
+  )
+}

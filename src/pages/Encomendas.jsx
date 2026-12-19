@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Hammer, Plus, Clock, Printer, MessageCircle, Upload, CheckSquare, Square, Wallet, Trash2, LayoutGrid, List, PackageCheck, User, Paperclip, ChevronRight } from 'lucide-react'
+import { Boxes, Hammer, Plus, Clock, Printer, MessageCircle, Upload, CheckSquare, Square, Wallet, Trash2, LayoutGrid, List, PackageCheck, User, Paperclip, ChevronRight } from 'lucide-react'
 import { supabase, q, uploadFile } from '../lib/supabase'
 import { useApp, useLoad } from '../lib/store'
 import { money, dateFmt, dateTimeFmt, relDays, daysUntil, parseNum, round2, todayISO, whatsappLink, phoneFmt, qtyFmt } from '../lib/format'
-import { Badge, Empty, Loading, Modal, Drawer, SearchBox, Input, Textarea, MoneyInput, CustomerPicker, ProductSearch, Field, Select, Tabs } from '../components/ui'
+import { Badge, Empty, Loading, Modal, Drawer, SearchBox, Input, Textarea, MoneyInput, CustomerPicker, ProductSearch, Field, Select, Tabs, MaterialSearch } from '../components/ui'
 import { ORDER_STATUS, FLOW, statusInfo, SERVICE_TYPES, serviceLabel, serviceColor, CHECKLIST_TEMPLATES } from '../lib/constants'
 import { printOrder } from '../lib/print'
 
@@ -169,13 +169,14 @@ function OrderDrawer({ id, onClose, onChanged }) {
   const [tab, setTab] = useState('producao')
   const [pay, setPay] = useState(false)
   const { data, setData, loading, reload } = useLoad(async () => {
-    const [order, items, events, payments] = await Promise.all([
+    const [order, items, events, payments, materials] = await Promise.all([
       q(supabase.from('ta_orders').select('*').eq('id', id).single()),
       q(supabase.from('ta_order_items').select('*').eq('order_id', id).order('id')),
       q(supabase.from('ta_order_events').select('*').eq('order_id', id).order('created_at', { ascending: false })),
       q(supabase.from('ta_order_payments').select('*').eq('order_id', id).order('created_at')),
+      q(supabase.from('ta_order_materials').select('*, material:ta_products(name,unit,stock)').eq('order_id', id).order('created_at')),
     ])
-    return { order, items, events, payments }
+    return { order, items, events, payments, materials }
   }, [id])
 
   if (loading || !data) return <Drawer title="Encomenda" onClose={onClose}><Loading /></Drawer>
@@ -228,7 +229,7 @@ function OrderDrawer({ id, onClose, onChanged }) {
         <div className="card card-pad" style={{ cursor: 'pointer' }} onClick={() => setPay(true)}><div className="muted small">Falta</div><div className={`b ${rest > 0 ? 'money-neg' : 'money-pos'}`} style={{ fontSize: 18 }}>{rest > 0 ? money(rest) : 'Quitado'}</div></div>
       </div>
 
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'producao', label: 'Produção' }, { value: 'itens', label: 'Itens', count: data.items.length }, { value: 'pagamentos', label: 'Pagamentos', count: data.payments.length }, { value: 'historico', label: 'Histórico' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'producao', label: 'Produção' }, { value: 'itens', label: 'Itens', count: data.items.length }, { value: 'materiais', label: 'Materiais usados', count: data.materials.length }, { value: 'pagamentos', label: 'Pagamentos', count: data.payments.length }, { value: 'historico', label: 'Histórico' }]} />
 
       {tab === 'producao' && (
         <div className="col gap-16">
@@ -270,6 +271,8 @@ function OrderDrawer({ id, onClose, onChanged }) {
             {o.customer_phone && <a className="btn sm" href={whatsappLink(o.customer_phone, `Olá ${o.customer_name.split(' ')[0]}! Sobre sua encomenda #${o.number} (${o.title}):`)} target="_blank" rel="noreferrer"><MessageCircle size={14} color="#16a34a" /> WhatsApp</a>}</div>}
         </div>
       )}
+
+      {tab === 'materiais' && <OrderMaterials order={o} items={data.items} materials={data.materials} onChanged={() => { reload(); onChanged?.() }} />}
 
       {tab === 'itens' && <OrderItems order={o} items={data.items} onSaved={() => { reload(); onChanged?.() }} />}
 
@@ -348,5 +351,63 @@ function PayModal({ order, rest, methods, onClose, onDone }) {
         <label className="check"><input type="checkbox" checked={deliver} onChange={(e) => setDeliver(e.target.checked)} /> <PackageCheck size={16} /> Marcar como entregue</label>
       </div>
     </Modal>
+  )
+}
+
+function OrderMaterials({ order, items, materials, onChanged }) {
+  const { toast, confirm } = useApp()
+  const [pick, setPick] = useState(null)
+  const [qty, setQty] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const cost = round2(materials.reduce((s, m) => s + Number(m.qty) * Number(m.unit_cost), 0))
+  async function add() {
+    const n = parseNum(qty); if (!pick || !n) return
+    setBusy(true)
+    try {
+      await q(supabase.from('ta_order_materials').insert({ order_id: order.id, material_id: pick.id, qty: n, note: note || null }))
+      if (Number(pick.stock) - n < 0) toast(`Atenção: o estoque de ${pick.name} ficou negativo. Dê entrada da compra no Estoque.`, 'warn')
+      else toast('Material baixado do estoque')
+      setPick(null); setQty(''); setNote(''); onChanged()
+    } catch (e) { toast(e.message, 'bad') } finally { setBusy(false) }
+  }
+  async function fromBom() {
+    const ids = items.filter((i) => i.product_id).map((i) => i.product_id)
+    if (!ids.length) return toast('Os itens desta encomenda não estão ligados a produtos com ficha técnica.', 'warn')
+    const { data } = await supabase.from('ta_product_materials').select('product_id, material_id, qty, material:ta_products!ta_product_materials_material_id_fkey(name,unit)').in('product_id', ids)
+    if (!data?.length) return toast('Nenhum desses produtos tem ficha técnica. Cadastre em Produtos › Ficha técnica.', 'warn')
+    const tot = {}
+    data.forEach((b) => { const it = items.filter((i) => i.product_id === b.product_id).reduce((s, i) => s + Number(i.qty), 0); tot[b.material_id] = tot[b.material_id] || { qty: 0, name: b.material.name, unit: b.material.unit }; tot[b.material_id].qty += Number(b.qty) * it })
+    const lines = Object.entries(tot)
+    if (!(await confirm({ title: 'Baixar materiais da ficha técnica?', message: lines.map(([, v]) => `• ${round2(v.qty)} ${v.unit} de ${v.name}`).join('\n'), ok: 'Baixar do estoque' }))) return
+    try { await q(supabase.from('ta_order_materials').insert(lines.map(([mid, v]) => ({ order_id: order.id, material_id: +mid, qty: round2(v.qty), note: 'Ficha técnica' })))); toast('Materiais baixados do estoque'); onChanged() } catch (e) { toast(e.message, 'bad') }
+  }
+  async function remove(m) {
+    if (!(await confirm({ message: `Estornar ${qtyFmt(m.qty)} ${m.material?.unit} de ${m.material?.name}? Volta para o estoque.` }))) return
+    try { await q(supabase.from('ta_order_materials').delete().eq('id', m.id)); toast('Estornado'); onChanged() } catch (e) { toast(e.message, 'bad') }
+  }
+  return (
+    <div className="col">
+      <div className="alert info small"><Boxes size={16} /> Registre aqui o que foi gasto nesta encomenda: filamento (G), chapa de MDF, acrílico, copo, garrafa, papel, vinil… Ao registrar, o estoque da matéria-prima diminui na hora.</div>
+      <button className="btn" onClick={fromBom}>Puxar materiais da ficha técnica dos itens</button>
+      <div className="card card-pad col">
+        {pick ? <div className="row"><b className="grow">{pick.name}</b><span className="muted small">estoque {qtyFmt(pick.stock)} {pick.unit}</span><button className="btn sm" onClick={() => setPick(null)}>Trocar</button></div> : <MaterialSearch onPick={setPick} />}
+        <div className="grid g2">
+          <Input label={`Quantidade usada${pick ? ` (${pick.unit})` : ''}`} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder={pick?.unit === 'G' ? 'Ex.: 85' : 'Ex.: 1'} />
+          <Input label="Observação" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: reimpressão, peça teste" />
+        </div>
+        <button className="btn primary" disabled={!pick || !qty || busy} onClick={add}>Baixar do estoque</button>
+      </div>
+      {materials.length > 0 && <table className="table"><tbody>
+        {materials.map((m) => <tr key={m.id}><td><b>{m.material?.name}</b><div className="muted small">{dateTimeFmt(m.created_at)}{m.note ? ' · ' + m.note : ''}</div></td>
+          <td className="right">{qtyFmt(m.qty)} {m.material?.unit}</td><td className="right">{money(m.qty * m.unit_cost)}</td>
+          <td><button className="btn ghost sm icon" title="Estornar" onClick={() => remove(m)}><Trash2 size={14} /></button></td></tr>)}
+      </tbody></table>}
+      <div className="card card-pad" style={{ background: 'var(--surface-2)' }}>
+        <div className="kv"><span>Custo de materiais</span><b className="money-neg">{money(cost)}</b></div>
+        <div className="kv"><span>Valor da encomenda</span><b>{money(order.total)}</b></div>
+        <div className="kv"><span><b>Lucro bruto estimado</b></span><b className={order.total - cost >= 0 ? 'money-pos' : 'money-neg'}>{money(order.total - cost)}</b></div>
+      </div>
+    </div>
   )
 }

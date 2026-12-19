@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Package, Plus, Tag, Barcode, Upload, Pencil, Wand2, Copy } from 'lucide-react'
 import { supabase, q, uploadFile } from '../lib/supabase'
 import { useApp, useLoad } from '../lib/store'
 import { money, qtyFmt, pct, generateEAN13, round2 } from '../lib/format'
-import { Badge, Empty, Loading, Modal, SearchBox, Input, Select, MoneyInput, Field, Textarea, Tabs } from '../components/ui'
+import { Badge, Empty, Loading, Modal, SearchBox, Input, Select, MoneyInput, Field, Textarea, Tabs, MaterialSearch } from '../components/ui'
 import { printLabels } from '../lib/print'
 import { UNITS, AREAS } from '../lib/constants'
 
@@ -19,7 +19,7 @@ export default function Produtos() {
   const { data, loading, reload } = useLoad(async () => q(supabase.from('ta_products').select('*').order('name').limit(5000)), [])
 
   const list = useMemo(() => (data || []).filter((p) =>
-    (!cat || String(p.category_id) === cat) && (!type || p.type === type) &&
+    (!cat || String(p.category_id) === cat) && (!type || (type === 'materia_prima' ? p.is_material : p.type === type)) &&
     (!term || p.name.toLowerCase().includes(term.toLowerCase()) || p.barcode?.includes(term) || p.sku?.toLowerCase().includes(term.toLowerCase()))
   ), [data, term, cat, type])
   const catName = (id) => categories.find((c) => c.id === id)
@@ -62,7 +62,7 @@ export default function Produtos() {
                     <td><input type="checkbox" checked={!!selected[p.id]} onChange={(e) => setSelected({ ...selected, [p.id]: e.target.checked })} /></td>
                     <td><div className="row gap-8">
                       {p.image_url ? <img src={p.image_url} className="thumb" /> : <div className="thumb"><Package size={16} /></div>}
-                      <div><b>{p.name}</b><div className="muted small">{p.type === 'servico' ? 'Serviço' : p.type === 'materia_prima' ? 'Matéria-prima' : 'Produto'} · {p.unit}</div></div></div></td>
+                      <div><b>{p.name}</b><div className="muted small">{p.type === 'servico' ? 'Serviço' : p.type === 'materia_prima' ? 'Matéria-prima' : 'Produto'} · {p.unit} {p.is_material && p.type !== 'materia_prima' && <Badge tone="accent">também matéria-prima</Badge>}</div></div></div></td>
                     <td>{c ? <Badge dot={c.color}>{c.name}</Badge> : <span className="muted">—</span>}</td>
                     <td className="mono small">{p.barcode || p.sku || '—'}</td>
                     <td className="right muted">{money(p.cost)}</td>
@@ -70,7 +70,7 @@ export default function Produtos() {
                     <td className="right"><span className={margin < 20 ? 'money-neg' : 'money-pos'}>{pct(margin)}</span></td>
                     <td className="right">{p.type === 'servico' || !p.track_stock ? <span className="muted">—</span> : <Badge tone={low ? 'bad' : 'ok'}>{qtyFmt(p.stock)} {p.unit}</Badge>}</td>
                     <td className="nowrap">
-                      <button className="btn ghost sm icon" title="Duplicar" onClick={() => setEdit({ ...p, id: undefined, barcode: '', name: p.name + ' (cópia)', stock: 0 })}><Copy size={15} /></button>
+                      <button className="btn ghost sm icon" title="Duplicar" onClick={() => setEdit({ ...p, id: undefined, _copyFrom: p.id, barcode: '', name: p.name + ' (cópia)', stock: 0 })}><Copy size={15} /></button>
                       <button className="btn ghost sm icon" title="Editar" onClick={() => setEdit(p)}><Pencil size={15} /></button>
                     </td>
                   </tr>
@@ -90,7 +90,15 @@ export default function Produtos() {
 export function ProductForm({ product, onClose, onSaved }) {
   const { categories, toast, confirm } = useApp()
   const { data: suppliers } = useLoad(async () => q(supabase.from('ta_suppliers').select('id,name').order('name')), [])
-  const [f, setF] = useState({ type: 'produto', unit: 'UN', track_stock: true, active: true, cost: 0, price: 0, stock: 0, min_stock: 0, ncm: '49111090', cfop: '5102', csosn: '102', origem: 0, ...product })
+  const [f, setF] = useState({ type: 'produto', unit: 'UN', track_stock: true, active: true, is_material: false, cost: 0, price: 0, stock: 0, min_stock: 0, ncm: '49111090', cfop: '5102', csosn: '102', origem: 0, ...product })
+  const [bom, setBom] = useState([])
+  useEffect(() => {
+    const src = product.id || product._copyFrom
+    if (!src) return
+    supabase.from('ta_product_materials').select('qty, material:ta_products!ta_product_materials_material_id_fkey(id,name,unit,cost)').eq('product_id', src)
+      .then(({ data }) => setBom((data || []).map((r) => ({ material_id: r.material.id, name: r.material.name, unit: r.material.unit, cost: Number(r.material.cost), qty: Number(r.qty) }))))
+  }, [product.id, product._copyFrom])
+  const bomCost = round2(bom.reduce((s, b) => s + b.qty * b.cost, 0))
   const [tab, setTab] = useState('geral')
   const [busy, setBusy] = useState(false)
   const [markup, setMarkup] = useState('')
@@ -104,14 +112,17 @@ export function ProductForm({ product, onClose, onSaved }) {
       const row = { ...f, name: f.name.trim(), barcode: f.barcode?.trim() || null, category_id: f.category_id || null, supplier_id: f.supplier_id || null,
         cost: Number(f.cost) || 0, price: Number(f.price) || 0, min_stock: Number(f.min_stock) || 0, origem: Number(f.origem) || 0 }
       const initialStock = Number(row.stock) || 0
-      delete row.stock; delete row.created_at; delete row.updated_at
+      delete row.stock; delete row.created_at; delete row.updated_at; delete row._copyFrom
       if (row.type === 'servico') row.track_stock = false
+      if (row.type === 'materia_prima') row.is_material = true
       let saved
       if (f.id) saved = await q(supabase.from('ta_products').update(row).eq('id', f.id).select().single())
       else {
         saved = await q(supabase.from('ta_products').insert(row).select().single())
         if (initialStock && saved.track_stock) await q(supabase.from('ta_stock_movements').insert({ product_id: saved.id, type: 'entrada', qty: initialStock, unit_cost: row.cost, reason: 'Estoque inicial' }))
       }
+      await q(supabase.from('ta_product_materials').delete().eq('product_id', saved.id))
+      if (bom.length && row.type !== 'materia_prima') await q(supabase.from('ta_product_materials').insert(bom.map((b) => ({ product_id: saved.id, material_id: b.material_id, qty: b.qty }))))
       toast('Produto salvo'); onSaved(saved)
     } catch (e) { toast(e.message, 'bad') } finally { setBusy(false) }
   }
@@ -124,13 +135,15 @@ export function ProductForm({ product, onClose, onSaved }) {
     <Modal title={f.id ? 'Editar produto' : 'Novo produto'} size="lg" onClose={onClose}
       footer={<>{f.id && f.active && <button className="btn danger" onClick={remove}>Desativar</button>}<div className="grow" />
         <button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" disabled={busy} onClick={save}>{busy ? <span className="spinner" /> : 'Salvar'}</button></>}>
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'geral', label: 'Dados gerais' }, { value: 'estoque', label: 'Estoque' }, { value: 'fiscal', label: 'Fiscal (NFC-e)' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'geral', label: 'Dados gerais' }, { value: 'estoque', label: 'Estoque' }, ...(f.type !== 'materia_prima' ? [{ value: 'ficha', label: 'Ficha técnica (materiais)', count: bom.length || undefined }] : []), { value: 'fiscal', label: 'Fiscal (NFC-e)' }]} />
       {tab === 'geral' && (
         <div className="grid g3">
           <div className="seg spanall">
-            {[['produto', 'Produto de revenda'], ['servico', 'Serviço / personalizado'], ['materia_prima', 'Matéria-prima (uso interno)']].map(([v, l]) =>
-              <button key={v} className={f.type === v ? 'on' : ''} onClick={() => setF({ ...f, type: v, track_stock: v !== 'servico' })}>{l}</button>)}
+            {[['produto', 'Produto de revenda'], ['servico', 'Serviço / personalizado'], ['materia_prima', 'Só matéria-prima (uso interno)']].map(([v, l]) =>
+              <button key={v} className={f.type === v ? 'on' : ''} onClick={() => setF({ ...f, type: v, track_stock: v !== 'servico', is_material: v === 'materia_prima' ? true : v === 'servico' ? false : f.is_material })}>{l}</button>)}
           </div>
+          {f.type === 'produto' && <label className="check spanall"><input type="checkbox" checked={f.is_material} onChange={set('is_material')} /> Também é matéria-prima: vendo, mas também uso para fazer outras coisas (ex.: copo Stanley, garrafa, MDF)</label>}
+          {f.type === 'materia_prima' && <div className="alert info spanall small">Matéria-prima é baixada do estoque quando você vende um produto que a usa na ficha técnica ou quando registra o uso numa encomenda. Dica: filamento controle em <b>G</b> (grama). Comprou um rolo de 1 kg? Dê entrada de 1000 G, com o custo por grama (ex.: R$ 90 o kg = R$ 0,09 por G).</div>}
           <Input className="span2" label="Nome *" value={f.name} onChange={set('name')} autoFocus placeholder="Ex.: Caderno universitário 10 matérias" />
           <Select label="Categoria" value={f.category_id} onChange={set('category_id')} placeholder="Sem categoria" options={categories.map((c) => ({ value: c.id, label: c.name }))} />
           <Field label="Código de barras (EAN)" className="span2">
@@ -167,6 +180,22 @@ export function ProductForm({ product, onClose, onSaved }) {
           {f.id && <Field label="Estoque atual"><div className="input" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-2)' }}>{qtyFmt(f.stock)} {f.unit}</div><span className="hint">Para alterar, use Estoque › Entrada/Ajuste</span></Field>}
           <Input label="Estoque mínimo (alerta)" inputMode="decimal" value={f.min_stock} onChange={set('min_stock')} disabled={!f.track_stock} />
           <label className="check spanall"><input type="checkbox" checked={f.active} onChange={set('active')} /> Produto ativo (aparece no caixa)</label>
+        </div>
+      )}
+      {tab === 'ficha' && (
+        <div className="col">
+          <div className="alert info small">Liste o que este {f.type === 'servico' ? 'serviço' : 'produto'} consome para cada <b>1 {f.unit}</b> vendido. Quando ele for vendido no caixa, essas matérias-primas saem do estoque sozinhas. Ex.: “Stanley gravado” usa 1 Copo Stanley; “Chaveiro 3D” usa 12 G de filamento PLA.</div>
+          <MaterialSearch onPick={(m) => !bom.some((b) => b.material_id === m.id) && setBom([...bom, { material_id: m.id, name: m.name, unit: m.unit, cost: Number(m.cost), qty: 1 }])} />
+          {bom.length > 0 && <table className="table"><thead><tr><th>Matéria-prima</th><th style={{ width: 150 }}>Qtd por unidade</th><th className="right">Custo</th><th></th></tr></thead><tbody>
+            {bom.map((b, k) => <tr key={b.material_id}><td>{b.name}</td>
+              <td><div className="row gap-8"><input className="input" inputMode="decimal" value={String(b.qty).replace('.', ',')} onChange={(e) => setBom(bom.map((x, j) => j === k ? { ...x, qty: parseFloat(e.target.value.replace(',', '.')) || 0 } : x))} /><span className="muted small">{b.unit}</span></div></td>
+              <td className="right">{money(b.qty * b.cost)}</td>
+              <td><button className="btn ghost sm icon" onClick={() => setBom(bom.filter((_, j) => j !== k))}>✕</button></td></tr>)}
+          </tbody></table>}
+          <div className="row between card card-pad" style={{ background: 'var(--surface-2)' }}>
+            <span>Custo dos materiais por unidade: <b>{money(bomCost)}</b>{Number(f.price) > 0 && <> · margem sobre materiais <b>{pct((f.price - bomCost - Number(f.cost)) / f.price * 100)}</b></>}</span>
+            <span className="muted small">O custo do produto + materiais vira o custo da venda nos relatórios.</span>
+          </div>
         </div>
       )}
       {tab === 'fiscal' && (

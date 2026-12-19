@@ -13,9 +13,10 @@ export default function Estoque() {
   const [tab, setTab] = useState('posicao')
   const [term, setTerm] = useState('')
   const [onlyLow, setOnlyLow] = useState(sp.get('baixo') === '1')
+  const [kind, setKind] = useState('')
   const [modal, setModal] = useState(null)
   const { data, loading, reload } = useLoad(async () => q(supabase.from('ta_products').select('*').eq('active', true).eq('track_stock', true).neq('type', 'servico').order('name')), [])
-  const list = useMemo(() => (data || []).filter((p) => (!onlyLow || Number(p.stock) <= Number(p.min_stock)) && (!term || p.name.toLowerCase().includes(term.toLowerCase()) || p.barcode?.includes(term))), [data, term, onlyLow])
+  const list = useMemo(() => (data || []).filter((p) => (!kind || (kind === 'mp' ? p.is_material : p.type !== 'materia_prima')) && (!onlyLow || Number(p.stock) <= Number(p.min_stock)) && (!term || p.name.toLowerCase().includes(term.toLowerCase()) || p.barcode?.includes(term))), [data, term, onlyLow, kind])
   const value = (data || []).reduce((s, p) => s + Math.max(Number(p.stock), 0) * Number(p.cost), 0)
   const sale = (data || []).reduce((s, p) => s + Math.max(Number(p.stock), 0) * Number(p.price), 0)
   const low = (data || []).filter((p) => Number(p.stock) <= Number(p.min_stock)).length
@@ -38,13 +39,13 @@ export default function Estoque() {
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'posicao', label: 'Posição do estoque', icon: Boxes }, { value: 'mov', label: 'Movimentações', icon: History }]} />
       {tab === 'posicao' ? (
         <div className="card">
-          <div className="card-head"><SearchBox value={term} onChange={setTerm} style={{ flex: 1 }} /><label className="check"><input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> Só estoque baixo</label></div>
+          <div className="card-head" style={{ flexWrap: 'wrap' }}><SearchBox value={term} onChange={setTerm} style={{ flex: 1 }} /><div className="seg">{[['', 'Tudo'], ['venda', 'Para venda'], ['mp', 'Matéria-prima']].map(([v, l]) => <button key={v} className={kind === v ? 'on' : ''} onClick={() => setKind(v)}>{l}</button>)}</div><label className="check"><input type="checkbox" checked={onlyLow} onChange={(e) => setOnlyLow(e.target.checked)} /> Só estoque baixo</label></div>
           {loading ? <Loading /> : !list.length ? <Empty icon={Boxes} title="Nada para mostrar" /> : (
             <div className="table-wrap"><table className="table">
               <thead><tr><th>Produto</th><th>Local</th><th className="right">Mínimo</th><th className="right">Estoque</th><th className="right">Custo médio</th><th className="right">Total</th></tr></thead>
               <tbody>{list.map((p) => {
                 const lw = Number(p.stock) <= Number(p.min_stock)
-                return <tr key={p.id}><td><b>{p.name}</b><div className="muted small mono">{p.barcode}</div></td><td className="muted">{p.location || '—'}</td>
+                return <tr key={p.id}><td><b>{p.name}</b> {p.is_material && <Badge tone="accent">matéria-prima</Badge>}<div className="muted small mono">{p.barcode}</div></td><td className="muted">{p.location || '—'}</td>
                   <td className="right muted">{qtyFmt(p.min_stock)}</td><td className="right"><Badge tone={lw ? 'bad' : 'ok'}>{qtyFmt(p.stock)} {p.unit}</Badge></td>
                   <td className="right">{money(p.cost)}</td><td className="right b">{money(Math.max(p.stock, 0) * p.cost)}</td></tr>
               })}</tbody>
