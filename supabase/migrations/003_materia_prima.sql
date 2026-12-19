@@ -28,3 +28,9 @@ create table if not exists public.ta_order_materials (
 alter table public.ta_order_materials enable row level security;
 create policy staff_all on public.ta_order_materials for all to authenticated using (public.ta_is_staff()) with check (public.ta_is_staff());
 -- gatilho ta_tg_order_material: insert baixa estoque (producao), delete estorna (ajuste)
+
+-- Unidades: medida alternativa de uso (ex.: 1 CHAPA = 2400 CM2) e unidade usada na ficha/encomenda
+alter table public.ta_products add column if not exists alt_unit text;
+alter table public.ta_products add column if not exists alt_factor numeric(14,4);
+alter table public.ta_product_materials add column if not exists use_unit text;
+alter table public.ta_order_materials add column if not exists use_unit text;

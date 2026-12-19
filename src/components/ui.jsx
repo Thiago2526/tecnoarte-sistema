@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { X, Search, Inbox } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { money, phoneFmt } from '../lib/format'
+import { unitLabel } from '../lib/units'
 
 export function Modal({ title, onClose, children, footer, size = '', closeOnOverlay = false }) {
   useEffect(() => {
@@ -260,7 +261,7 @@ export function MaterialSearch({ onPick, placeholder = 'Adicionar matéria-prima
   useEffect(() => {
     if (!open) return
     const t = setTimeout(async () => {
-      let qy = supabase.from('ta_products').select('id,name,cost,unit,stock,barcode').eq('active', true).eq('is_material', true).order('name').limit(12)
+      let qy = supabase.from('ta_products').select('id,name,cost,unit,stock,barcode,alt_unit,alt_factor').eq('active', true).eq('is_material', true).order('name').limit(12)
       if (term) qy = qy.or(`name.ilike.%${term}%,barcode.eq.${term},sku.ilike.%${term}%`)
       const { data } = await qy
       setList(data || [])
@@ -278,7 +279,7 @@ export function MaterialSearch({ onPick, placeholder = 'Adicionar matéria-prima
         <div className="scan-results" style={{ top: 44 }}>
           {list.map((p) => (
             <button type="button" key={p.id} onMouseDown={() => { onPick(p); setTerm('') }}>
-              <div className="grow"><b>{p.name}</b><div className="muted small">Estoque: {Number(p.stock).toLocaleString('pt-BR')} {p.unit} · custo {money(p.cost)}/{p.unit}</div></div>
+              <div className="grow"><b>{p.name}</b><div className="muted small">Estoque: {Number(p.stock).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {unitLabel(p.unit)} · custo {money(p.cost)}/{unitLabel(p.unit)}</div></div>
             </button>
           ))}
           {!list.length && <div className="muted small" style={{ padding: 12 }}>Nenhuma matéria-prima encontrada. Cadastre em Produtos marcando “é matéria-prima”.</div>}

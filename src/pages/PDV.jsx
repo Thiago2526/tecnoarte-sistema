@@ -442,7 +442,7 @@ function PaymentModal({ total, subtotal, discount, cart, customer, onClose, onFi
           {method === 'pix' && settings.pix_key && <div className="alert info">Chave PIX: <b className="mono">{settings.pix_key}</b></div>}
           {method === 'infinitepay' && <div className="alert info">Passe o valor na maquininha InfinitePay e confirme aqui quando aprovar.</div>}
           {mp ? (
-            <div className="alert warn" style={{ alignItems: 'center' }}>
+            <div className="alert warn flex">
               <Loader2 className="spin" size={20} style={{ animation: 'spin 1s linear infinite' }} />
               <div className="grow"><b>Aguardando pagamento na maquininha… {money(mp.amount)}</b><div className="small">Status: {mp.status}</div></div>
               <button className="btn sm danger" onClick={cancelPoint}>Cancelar</button>
@@ -498,7 +498,7 @@ function DoneModal({ sale, onClose }) {
         <CheckCircle2 size={56} color="var(--ok)" />
         <h2 className="mt-8">Venda #{sale.number}</h2>
         <div style={{ fontSize: 30, fontWeight: 800 }}>{money(sale.total)}</div>
-        {Number(sale.change_amount) > 0 && <div className="alert ok mt-8" style={{ justifyContent: 'center', fontSize: 18 }}>Troco: <b>{money(sale.change_amount)}</b></div>}
+        {Number(sale.change_amount) > 0 && <div className="alert ok mt-8 center" style={{ fontSize: 18 }}>Troco: <b>{money(sale.change_amount)}</b></div>}
       </div>
       <div className="grid g2 mt-16">
         <button className="btn" onClick={() => printReceipt({ sale, items: sale._items, payments: sale._payments, customer: sale._customer, settings, methodName, fiscal })}><Printer size={16} /> Imprimir cupom</button>

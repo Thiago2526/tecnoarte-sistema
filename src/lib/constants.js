@@ -55,4 +55,4 @@ export const QUOTE_STATUS = {
   rascunho: { label: 'Rascunho', tone: '' }, enviado: { label: 'Enviado', tone: 'info' }, aprovado: { label: 'Aprovado', tone: 'ok' },
   recusado: { label: 'Recusado', tone: 'bad' }, convertido: { label: 'Virou encomenda', tone: 'brand' }, expirado: { label: 'Expirado', tone: 'warn' },
 }
-export const UNITS = ['UN', 'PC', 'CX', 'PCT', 'KG', 'G', 'M', 'CM', 'M2', 'L', 'ML', 'FL', 'RL', 'H', 'MIN', 'PAR', 'JG', 'KIT']
+export { UNITS } from './units'

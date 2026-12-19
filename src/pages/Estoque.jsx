@@ -4,6 +4,7 @@ import { Boxes, PackagePlus, ClipboardCheck, History, Trash2, AlertTriangle, Arr
 import { supabase, q } from '../lib/supabase'
 import { useApp, useLoad } from '../lib/store'
 import { money, qtyFmt, dateTimeFmt, parseNum, round2, todayISO } from '../lib/format'
+import { unitLabel } from '../lib/units'
 import { Badge, Empty, Loading, Modal, SearchBox, Tabs, Stat, Select, Field, MoneyInput, ProductSearch, Input } from '../components/ui'
 
 const MOV = { entrada: ['Entrada', 'ok'], saida: ['Saída', 'warn'], ajuste: ['Ajuste', 'info'], venda: ['Venda', 'brand'], cancelamento: ['Cancelamento', ''], producao: ['Uso na produção', 'accent'], perda: ['Perda', 'bad'] }
@@ -46,7 +47,7 @@ export default function Estoque() {
               <tbody>{list.map((p) => {
                 const lw = Number(p.stock) <= Number(p.min_stock)
                 return <tr key={p.id}><td><b>{p.name}</b> {p.is_material && <Badge tone="accent">matéria-prima</Badge>}<div className="muted small mono">{p.barcode}</div></td><td className="muted">{p.location || '—'}</td>
-                  <td className="right muted">{qtyFmt(p.min_stock)}</td><td className="right"><Badge tone={lw ? 'bad' : 'ok'}>{qtyFmt(p.stock)} {p.unit}</Badge></td>
+                  <td className="right muted">{qtyFmt(p.min_stock)}</td><td className="right"><Badge tone={lw ? 'bad' : 'ok'}>{qtyFmt(p.stock)} {unitLabel(p.unit)}</Badge></td>
                   <td className="right">{money(p.cost)}</td><td className="right b">{money(Math.max(p.stock, 0) * p.cost)}</td></tr>
               })}</tbody>
             </table></div>
@@ -67,7 +68,7 @@ function Movements() {
     <div className="card"><div className="table-wrap"><table className="table">
       <thead><tr><th>Data</th><th>Produto</th><th>Tipo</th><th>Motivo</th><th className="right">Qtd</th></tr></thead>
       <tbody>{(data || []).map((m) => <tr key={m.id}><td className="nowrap">{dateTimeFmt(m.created_at)}</td><td>{m.product?.name}</td><td><Badge tone={MOV[m.type]?.[1]}>{MOV[m.type]?.[0]}</Badge></td><td className="muted">{m.reason}</td>
-        <td className={`right ${m.qty > 0 ? 'money-pos' : 'money-neg'}`}>{m.qty > 0 ? '+' : ''}{qtyFmt(m.qty)} {m.product?.unit}</td></tr>)}</tbody>
+        <td className={`right ${m.qty > 0 ? 'money-pos' : 'money-neg'}`}>{m.qty > 0 ? '+' : ''}{qtyFmt(m.qty)} {unitLabel(m.product?.unit)}</td></tr>)}</tbody>
     </table></div></div>
   )
 }
@@ -116,9 +117,9 @@ function EntradaModal({ onClose, onDone }) {
       </div>
       <ProductSearch onPick={pick} placeholder="Passe o código de barras ou busque o produto…" />
       <table className="table mt-16">
-        <thead><tr><th>Produto</th><th style={{ width: 110 }}>Qtd</th><th style={{ width: 150 }}>Custo unit.</th><th className="right">Total</th><th></th></tr></thead>
+        <thead><tr><th>Produto</th><th style={{ width: 130 }}>Qtd (unid. de compra)</th><th style={{ width: 150 }}>Custo por unidade</th><th className="right">Total</th><th></th></tr></thead>
         <tbody>{items.map((i, k) => (
-          <tr key={k}><td>{i.name}</td>
+          <tr key={k}><td>{i.name}<div className="muted small">em {unitLabel(i.unit)}</div></td>
             <td><input className="input" inputMode="decimal" value={i.qty} onChange={(e) => setItems(items.map((x, j) => j === k ? { ...x, qty: parseNum(e.target.value) } : x))} /></td>
             <td><MoneyInput value={i.cost} onChange={(v) => setItems(items.map((x, j) => j === k ? { ...x, cost: Number(v) || 0 } : x))} /></td>
             <td className="right b">{money(i.qty * i.cost)}</td>
@@ -150,7 +151,7 @@ function AjusteModal({ onClose, onDone }) {
   return (
     <Modal title="Saída, ajuste ou perda" onClose={onClose} footer={<button className="btn primary" disabled={!p || !qty} onClick={save}>Salvar</button>}>
       <div className="col">
-        {p ? <div className="alert info"><b className="grow">{p.name}</b><button className="btn sm" onClick={() => setP(null)}>Trocar</button></div> : <ProductSearch onPick={(x) => x.id && setP(x)} />}
+        {p ? <div className="alert info flex"><b className="grow">{p.name}</b><button className="btn sm" onClick={() => setP(null)}>Trocar</button></div> : <ProductSearch onPick={(x) => x.id && setP(x)} />}
         <div className="seg">{[['perda', 'Perda / quebra'], ['producao', 'Uso na produção'], ['saida', 'Saída (uso/brinde)'], ['ajuste_menos', 'Ajuste −'], ['ajuste_mais', 'Ajuste +']].map(([v, l]) => <button key={v} className={type === v ? 'on' : ''} onClick={() => setType(v)}>{l}</button>)}</div>
         <div className="grid g2"><Input label="Quantidade" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} /><Input label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex.: MDF lascou no corte" /></div>
       </div>

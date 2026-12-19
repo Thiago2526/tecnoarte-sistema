@@ -7,6 +7,7 @@ import { money, dateFmt, dateTimeFmt, relDays, daysUntil, parseNum, round2, toda
 import { Badge, Empty, Loading, Modal, Drawer, SearchBox, Input, Textarea, MoneyInput, CustomerPicker, ProductSearch, Field, Select, Tabs, MaterialSearch } from '../components/ui'
 import { ORDER_STATUS, FLOW, statusInfo, SERVICE_TYPES, serviceLabel, serviceColor, CHECKLIST_TEMPLATES } from '../lib/constants'
 import { printOrder } from '../lib/print'
+import { usageUnits, toStock, fromStock, bestUnit, unitLabel, fmtQtyUnit } from '../lib/units'
 
 export default function Encomendas() {
   const [sp, setSp] = useSearchParams()
@@ -174,7 +175,7 @@ function OrderDrawer({ id, onClose, onChanged }) {
       q(supabase.from('ta_order_items').select('*').eq('order_id', id).order('id')),
       q(supabase.from('ta_order_events').select('*').eq('order_id', id).order('created_at', { ascending: false })),
       q(supabase.from('ta_order_payments').select('*').eq('order_id', id).order('created_at')),
-      q(supabase.from('ta_order_materials').select('*, material:ta_products(name,unit,stock)').eq('order_id', id).order('created_at')),
+      q(supabase.from('ta_order_materials').select('*, material:ta_products(name,unit,stock,alt_unit,alt_factor)').eq('order_id', id).order('created_at')),
     ])
     return { order, items, events, payments, materials }
   }, [id])
@@ -354,18 +355,22 @@ function PayModal({ order, rest, methods, onClose, onDone }) {
   )
 }
 
+function showQty(m) { const mat = m.material || { unit: '' }; const u = m.use_unit || bestUnit(mat, m.qty); return fmtQtyUnit(+fromStock(m.qty, mat, u).toFixed(3), u) }
+
 function OrderMaterials({ order, items, materials, onChanged }) {
   const { toast, confirm } = useApp()
   const [pick, setPick] = useState(null)
+  const [useUnit, setUseUnit] = useState('')
   const [qty, setQty] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const cost = round2(materials.reduce((s, m) => s + Number(m.qty) * Number(m.unit_cost), 0))
   async function add() {
-    const n = parseNum(qty); if (!pick || !n) return
+    const typed = parseNum(qty); if (!pick || !typed) return
+    const n = +toStock(typed, pick, useUnit || pick.unit).toFixed(6)
     setBusy(true)
     try {
-      await q(supabase.from('ta_order_materials').insert({ order_id: order.id, material_id: pick.id, qty: n, note: note || null }))
+      await q(supabase.from('ta_order_materials').insert({ order_id: order.id, material_id: pick.id, qty: n, use_unit: useUnit || pick.unit, note: note || null }))
       if (Number(pick.stock) - n < 0) toast(`Atenção: o estoque de ${pick.name} ficou negativo. Dê entrada da compra no Estoque.`, 'warn')
       else toast('Material baixado do estoque')
       setPick(null); setQty(''); setNote(''); onChanged()
@@ -374,33 +379,37 @@ function OrderMaterials({ order, items, materials, onChanged }) {
   async function fromBom() {
     const ids = items.filter((i) => i.product_id).map((i) => i.product_id)
     if (!ids.length) return toast('Os itens desta encomenda não estão ligados a produtos com ficha técnica.', 'warn')
-    const { data } = await supabase.from('ta_product_materials').select('product_id, material_id, qty, material:ta_products!ta_product_materials_material_id_fkey(name,unit)').in('product_id', ids)
+    const { data } = await supabase.from('ta_product_materials').select('product_id, material_id, qty, use_unit, material:ta_products!ta_product_materials_material_id_fkey(name,unit,alt_unit,alt_factor)').in('product_id', ids)
     if (!data?.length) return toast('Nenhum desses produtos tem ficha técnica. Cadastre em Produtos › Ficha técnica.', 'warn')
     const tot = {}
-    data.forEach((b) => { const it = items.filter((i) => i.product_id === b.product_id).reduce((s, i) => s + Number(i.qty), 0); tot[b.material_id] = tot[b.material_id] || { qty: 0, name: b.material.name, unit: b.material.unit }; tot[b.material_id].qty += Number(b.qty) * it })
+    data.forEach((b) => { const it = items.filter((i) => i.product_id === b.product_id).reduce((s, i) => s + Number(i.qty), 0); tot[b.material_id] = tot[b.material_id] || { qty: 0, name: b.material.name, unit: b.material.unit, m: b.material, use: b.use_unit }; tot[b.material_id].qty += Number(b.qty) * it })
     const lines = Object.entries(tot)
-    if (!(await confirm({ title: 'Baixar materiais da ficha técnica?', message: lines.map(([, v]) => `• ${round2(v.qty)} ${v.unit} de ${v.name}`).join('\n'), ok: 'Baixar do estoque' }))) return
-    try { await q(supabase.from('ta_order_materials').insert(lines.map(([mid, v]) => ({ order_id: order.id, material_id: +mid, qty: round2(v.qty), note: 'Ficha técnica' })))); toast('Materiais baixados do estoque'); onChanged() } catch (e) { toast(e.message, 'bad') }
+    if (!(await confirm({ title: 'Baixar materiais da ficha técnica?', message: lines.map(([, v]) => { const u = v.use || bestUnit(v.m, v.qty); return `• ${fmtQtyUnit(+fromStock(v.qty, v.m, u).toFixed(3), u)} de ${v.name}` }).join('\n'), ok: 'Baixar do estoque' }))) return
+    try { await q(supabase.from('ta_order_materials').insert(lines.map(([mid, v]) => ({ order_id: order.id, material_id: +mid, qty: +v.qty.toFixed(6), use_unit: v.use || bestUnit(v.m, v.qty), note: 'Ficha técnica' })))); toast('Materiais baixados do estoque'); onChanged() } catch (e) { toast(e.message, 'bad') }
   }
   async function remove(m) {
-    if (!(await confirm({ message: `Estornar ${qtyFmt(m.qty)} ${m.material?.unit} de ${m.material?.name}? Volta para o estoque.` }))) return
+    if (!(await confirm({ message: `Estornar ${showQty(m)} de ${m.material?.name}? Volta para o estoque.` }))) return
     try { await q(supabase.from('ta_order_materials').delete().eq('id', m.id)); toast('Estornado'); onChanged() } catch (e) { toast(e.message, 'bad') }
   }
   return (
     <div className="col">
-      <div className="alert info small"><Boxes size={16} /> Registre aqui o que foi gasto nesta encomenda: filamento (G), chapa de MDF, acrílico, copo, garrafa, papel, vinil… Ao registrar, o estoque da matéria-prima diminui na hora.</div>
+      <div className="alert info small"><Boxes size={16} /> Registre aqui o que foi gasto nesta encomenda (filamento em gramas, MDF/acrílico em cm² ou chapa, vinil em cm, copo, garrafa, papel…). Ao registrar, o estoque da matéria-prima diminui na hora.</div>
       <button className="btn" onClick={fromBom}>Puxar materiais da ficha técnica dos itens</button>
       <div className="card card-pad col">
-        {pick ? <div className="row"><b className="grow">{pick.name}</b><span className="muted small">estoque {qtyFmt(pick.stock)} {pick.unit}</span><button className="btn sm" onClick={() => setPick(null)}>Trocar</button></div> : <MaterialSearch onPick={setPick} />}
+        {pick ? <div className="row"><b className="grow">{pick.name}</b><span className="muted small">estoque {fmtQtyUnit(pick.stock, pick.unit)}</span><button className="btn sm" onClick={() => setPick(null)}>Trocar</button></div>
+          : <MaterialSearch onPick={(m) => { setPick(m); const us = usageUnits(m); setUseUnit(us.length > 1 && ['KG', 'M', 'M2', 'L', 'CHAPA', 'RL'].includes(m.unit) ? us[1].unit : m.unit) }} />}
         <div className="grid g2">
-          <Input label={`Quantidade usada${pick ? ` (${pick.unit})` : ''}`} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder={pick?.unit === 'G' ? 'Ex.: 85' : 'Ex.: 1'} />
+          <Field label="Quantidade usada"><div className="row gap-8">
+            <input className="input" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} placeholder={useUnit === 'G' ? 'Ex.: 85' : 'Ex.: 1'} />
+            {pick && <select className="input" style={{ width: 100 }} value={useUnit} onChange={(e) => setUseUnit(e.target.value)}>{usageUnits(pick).map((u) => <option key={u.unit} value={u.unit}>{unitLabel(u.unit)}</option>)}</select>}
+          </div>{pick && useUnit !== pick.unit && parseNum(qty) > 0 && <span className="hint">= {fmtQtyUnit(+toStock(parseNum(qty), pick, useUnit).toFixed(4), pick.unit)} do estoque</span>}</Field>
           <Input label="Observação" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: reimpressão, peça teste" />
         </div>
         <button className="btn primary" disabled={!pick || !qty || busy} onClick={add}>Baixar do estoque</button>
       </div>
       {materials.length > 0 && <table className="table"><tbody>
         {materials.map((m) => <tr key={m.id}><td><b>{m.material?.name}</b><div className="muted small">{dateTimeFmt(m.created_at)}{m.note ? ' · ' + m.note : ''}</div></td>
-          <td className="right">{qtyFmt(m.qty)} {m.material?.unit}</td><td className="right">{money(m.qty * m.unit_cost)}</td>
+          <td className="right">{showQty(m)}</td><td className="right">{money(m.qty * m.unit_cost)}</td>
           <td><button className="btn ghost sm icon" title="Estornar" onClick={() => remove(m)}><Trash2 size={14} /></button></td></tr>)}
       </tbody></table>}
       <div className="card card-pad" style={{ background: 'var(--surface-2)' }}>
