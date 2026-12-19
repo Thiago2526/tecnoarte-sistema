@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Banknote, QrCode, CreditCard, Nfc, NotebookPen, Ticket, Wallet, Package } from 'lucide-react'
-import { ScanBarcode, Trash2, User, Percent, X, Plus, Minus, ShoppingCart, Camera, Landmark, Printer, FileCheck2, CheckCircle2, Smartphone, Loader2, PackagePlus } from 'lucide-react'
+import { Search, ScanBarcode, Trash2, User, Percent, X, Plus, Minus, ShoppingCart, Camera, Landmark, Printer, FileCheck2, CheckCircle2, Smartphone, Loader2, PackagePlus } from 'lucide-react'
 import { supabase, q, callFn } from '../lib/supabase'
 import { useApp } from '../lib/store'
 import { money, parseNum, round2, qtyFmt, onlyDigits, validCPF } from '../lib/format'
 import { Modal, MoneyInput, CustomerPicker, Empty, Field, Badge } from '../components/ui'
 import { printReceipt } from '../lib/print'
 import { PAYMENT_ICONS } from '../lib/format'
+import { unitLabel } from '../lib/units'
 const Icons = { Banknote, QrCode, CreditCard, Smartphone, Nfc, NotebookPen, Ticket, Wallet, Package }
 
 const CART_KEY = 'tecnoarte-pdv-cart'
@@ -21,15 +22,15 @@ function beep(freq = 880) {
 }
 
 export default function PDV() {
-  const { settings, methods, toast, confirm, methodName } = useApp()
+  const { settings, methods, toast, confirm, methodName, categories } = useApp()
   const nav = useNavigate()
   const [session, setSession] = useState(undefined)
   const [cart, setCart] = useState(() => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || [] } catch { return [] } })
   const [customer, setCustomer] = useState(null)
   const [discount, setDiscount] = useState(0)
   const [term, setTerm] = useState('')
-  const [results, setResults] = useState([])
-  const [sel, setSel] = useState(0)
+  const [catalog, setCatalog] = useState([])
+  const [cat, setCat] = useState('')
   const [modal, setModal] = useState(null) // 'pay' | 'customer' | 'discount' | 'open' | 'avulso' | 'camera' | 'done'
   const [lastSale, setLastSale] = useState(null)
   const [selectedRow, setSelectedRow] = useState(null)
@@ -40,12 +41,26 @@ export default function PDV() {
     setSession(data || null)
     if (!data) setModal('open')
   }, [])
-  useEffect(() => { loadSession() }, [loadSession])
+  const loadCatalog = useCallback(async () => {
+    const { data } = await supabase.from('ta_products').select('*').eq('active', true).neq('type', 'materia_prima').order('name').limit(3000)
+    setCatalog(data || [])
+  }, [])
+  useEffect(() => { loadSession(); loadCatalog() }, [loadSession, loadCatalog])
   useEffect(() => { localStorage.setItem(CART_KEY, JSON.stringify(cart)) }, [cart])
 
   const subtotal = useMemo(() => round2(cart.reduce((s, i) => s + i.qty * i.unit_price, 0)), [cart])
   const total = Math.max(round2(subtotal - (Number(discount) || 0)), 0)
   const itemsCount = cart.reduce((s, i) => s + Number(i.qty), 0)
+
+  // vitrine: filtra por nome, código ou categoria (sem precisar de leitor)
+  const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  const searchTerm = norm(term.replace(/^\d+(?:[.,]\d+)?\s*[*xX]\s*/, '').trim())
+  const shown = useMemo(() => catalog.filter((p) =>
+    (!cat || String(p.category_id) === cat) &&
+    (!searchTerm || searchTerm.split(/\s+/).every((w) => norm(p.name).includes(w) || norm(p.sku).includes(w) || String(p.barcode || '').includes(w)))
+  ).slice(0, 120), [catalog, cat, searchTerm])
+  const usedCats = useMemo(() => categories.filter((c) => catalog.some((p) => p.category_id === c.id)), [categories, catalog])
+  const catOf = (id) => categories.find((c) => c.id === id)
 
   const focusScan = () => setTimeout(() => scanRef.current?.focus(), 30)
 
@@ -57,34 +72,23 @@ export default function PDV() {
       setSelectedRow(c.length)
       return [...c, { key: Math.random().toString(36).slice(2), product_id: p.id, description: p.name, unit_price: Number(p.price), qty, unit: p.unit, barcode: p.barcode }]
     })
-    setTerm(''); setResults([]); focusScan(); beep()
+    beep()
   }, [toast])
 
-  // busca/scan: "3*789..." multiplica
+  // Enter na busca: código de barras exato, ou o primeiro produto da lista
   const handleScan = useCallback(async (raw) => {
     let txt = raw.trim(); if (!txt) return
     let qty = 1
     const m = txt.match(/^(\d+(?:[.,]\d+)?)\s*[*xX]\s*(.+)$/)
     if (m) { qty = parseNum(m[1]); txt = m[2].trim() }
-    const { data } = await supabase.from('ta_products').select('*').eq('active', true).or(`barcode.eq.${txt},sku.eq.${txt}`).limit(1)
-    if (data?.[0]) return addProduct(data[0], qty)
-    if (results[sel]) return addProduct(results[sel], qty)
+    const exact = catalog.find((p) => p.barcode === txt || (p.sku && p.sku.toLowerCase() === txt.toLowerCase()))
+    if (exact) { addProduct(exact, qty); setTerm(''); return }
+    if (shown.length === 1 || (shown[0] && !/^\d{6,}$/.test(txt))) { addProduct(shown[0], qty); setTerm(''); return }
     toast(`Produto "${txt}" não encontrado`, 'bad')
     beep(220)
-  }, [results, sel, addProduct, toast])
+  }, [catalog, shown, addProduct, toast])
 
-  useEffect(() => {
-    const t = term.replace(/^\d+(?:[.,]\d+)?\s*[*xX]\s*/, '').trim()
-    if (t.length < 2 || /^\d{8,}$/.test(t)) { setResults([]); return }
-    const h = setTimeout(async () => {
-      const { data } = await supabase.from('ta_products').select('*').eq('active', true)
-        .or(`name.ilike.%${t}%,sku.ilike.%${t}%,barcode.ilike.${t}%`).order('name').limit(12)
-      setResults(data || []); setSel(0)
-    }, 160)
-    return () => clearTimeout(h)
-  }, [term])
-
-  // leitor de código de barras mesmo quando o campo não está focado
+  // leitor de código de barras (quando você tiver) funciona mesmo sem clicar na busca
   useEffect(() => {
     let buf = '', last = 0
     const h = (e) => {
@@ -100,7 +104,6 @@ export default function PDV() {
     return () => window.removeEventListener('keydown', h)
   }, [modal, handleScan])
 
-  // atalhos de teclado
   useEffect(() => {
     const h = (e) => {
       if (modal && e.key !== 'Escape') return
@@ -114,7 +117,6 @@ export default function PDV() {
         F10: () => openPay(),
       }
       if (map[e.key]) { e.preventDefault(); map[e.key]() }
-      if (e.key === 'Delete' && selectedRow != null && document.activeElement !== scanRef.current) removeRow(selectedRow)
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
@@ -131,13 +133,14 @@ export default function PDV() {
       setCart([]); setCustomer(null); setDiscount(0); focusScan()
     }
   }
-  const removeRow = (i) => { setCart((c) => c.filter((_, j) => j !== i)); setSelectedRow(null); focusScan() }
+  const removeRow = (i) => { setCart((c) => c.filter((_, j) => j !== i)); setSelectedRow(null) }
   const updRow = (i, patch) => setCart((c) => c.map((r, j) => j === i ? { ...r, ...patch } : r))
 
   async function onFinished(sale) {
     setLastSale(sale)
     setCart([]); setCustomer(null); setDiscount(0)
     setModal('done')
+    loadCatalog()
   }
 
   if (session === undefined) return null
@@ -148,97 +151,109 @@ export default function PDV() {
         <div className="pdv-left">
           <div className="card pdv-scan">
             <div className="scan-wrap">
-              <ScanBarcode size={24} />
-              <input ref={scanRef} className="scan-input" autoFocus placeholder="Passe o código de barras ou digite o nome do produto…"
+              <Search size={24} />
+              <input ref={scanRef} className="scan-input" autoFocus placeholder="Digite o nome do produto ou serviço para buscar…"
                 value={term} onChange={(e) => setTerm(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') { e.preventDefault(); handleScan(term) }
-                  else if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, results.length - 1)) }
-                  else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)) }
-                  else if (e.key === 'Escape') { setTerm(''); setResults([]) }
+                  else if (e.key === 'Escape') setTerm('')
                 }} />
-              {results.length > 0 && (
-                <div className="scan-results">
-                  {results.map((p, i) => (
-                    <button key={p.id} className={i === sel ? 'sel' : ''} onMouseDown={(e) => { e.preventDefault(); addProduct(p) }}>
-                      <div className="thumb">{p.image_url ? <img src={p.image_url} className="thumb" /> : <Icons.Package size={18} />}</div>
-                      <div className="grow">
-                        <b>{p.name}</b>
-                        <div className="muted small">{p.barcode || p.sku || '—'} · {p.type === 'servico' ? 'Serviço' : `Estoque: ${qtyFmt(p.stock)} ${p.unit}`}</div>
-                      </div>
-                      <b style={{ fontSize: 16 }}>{money(p.price)}</b>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {term && <button className="btn ghost sm icon" style={{ position: 'absolute', right: 10, top: 12 }} onClick={() => { setTerm(''); focusScan() }}><X size={16} /></button>}
             </div>
-            {'BarcodeDetector' in window && <button className="btn lg icon" title="Ler com a câmera" onClick={() => setModal('camera')}><Camera size={20} /></button>}
+            {'BarcodeDetector' in window && <button className="btn lg icon" title="Ler código com a câmera" onClick={() => setModal('camera')}><Camera size={20} /></button>}
+            <button className="btn lg" title="Item que não está cadastrado" onClick={() => setModal('avulso')}><PackagePlus size={18} /> Avulso</button>
           </div>
 
-          <div className="card cart">
-            {cart.length === 0 ? (
-              <Empty icon={ShoppingCart} title="Caixa livre" text="Passe o leitor no código de barras do produto ou digite o nome. Use 3*código para lançar 3 unidades." />
-            ) : cart.map((it, i) => (
-              <div key={it.key} className="cart-row" style={selectedRow === i ? { background: 'var(--brand-50)' } : undefined} onClick={() => setSelectedRow(i)}>
-                <div className="n">{i + 1}</div>
-                <div className="grow">
-                  <div style={{ fontWeight: 700 }}>{it.description}</div>
-                  <div className="row gap-8 small muted">
-                    <span>Unit.</span>
-                    <input className="input" style={{ height: 26, width: 96, fontSize: 13, padding: '0 6px' }} defaultValue={String(it.unit_price).replace('.', ',')}
-                      onBlur={(e) => updRow(i, { unit_price: round2(parseNum(e.target.value)) })}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.target.blur(); focusScan() } }} />
-                    {it.barcode && <span className="mono">{it.barcode}</span>}
-                  </div>
-                </div>
-                <div className="qty">
-                  <button onClick={() => it.qty > 1 ? updRow(i, { qty: round2(it.qty - 1) }) : removeRow(i)}><Minus size={14} /></button>
-                  <input value={it.qty} onChange={(e) => updRow(i, { qty: parseNum(e.target.value) || 0 })} onFocus={(e) => e.target.select()} onKeyDown={(e) => e.key === 'Enter' && focusScan()} />
-                  <button onClick={() => updRow(i, { qty: round2(it.qty + 1) })}><Plus size={14} /></button>
-                </div>
-                <div className="right ctot" style={{ fontWeight: 800, fontSize: 15 }}>{money(it.qty * it.unit_price)}</div>
-                <button className="btn ghost sm icon" onClick={(e) => { e.stopPropagation(); removeRow(i) }}><Trash2 size={15} color="var(--bad)" /></button>
+          <div className="row wrap gap-8">
+            <button className={`chip ${!cat ? 'on' : ''}`} onClick={() => setCat('')}>Todos</button>
+            {usedCats.map((c) => <button key={c.id} className={`chip ${cat === String(c.id) ? 'on' : ''}`} onClick={() => setCat(cat === String(c.id) ? '' : String(c.id))}><span className="dot" style={{ background: c.color }} />{c.name}</button>)}
+          </div>
+
+          <div className="card catalog">
+            {catalog.length === 0 ? (
+              <Empty icon={Package} title="Nenhum produto cadastrado" text="Cadastre seus produtos e serviços para eles aparecerem aqui." action={<button className="btn primary" onClick={() => nav('/produtos')}>Cadastrar produtos</button>} />
+            ) : shown.length === 0 ? (
+              <Empty icon={Search} title="Nada encontrado" text={`Nenhum produto com “${term}”. Use “Avulso” para lançar um item sem cadastro.`} />
+            ) : (
+              <div className="catalog-grid">
+                {shown.map((p) => {
+                  const c = catOf(p.category_id)
+                  const inCart = cart.filter((x) => x.product_id === p.id).reduce((s, x) => s + x.qty, 0)
+                  const low = p.track_stock && p.type !== 'servico' && Number(p.stock) <= 0
+                  return (
+                    <button key={p.id} className="prod-card" onClick={() => addProduct(p)} style={{ borderTopColor: c?.color || 'var(--border)' }}>
+                      {inCart > 0 && <span className="prod-qty">{qtyFmt(inCart)}</span>}
+                      {p.image_url ? <img src={p.image_url} className="prod-img" /> : null}
+                      <span className="prod-name">{p.name}</span>
+                      <span className="prod-meta">{p.type === 'servico' ? 'Serviço' : <span className={low ? 'money-neg' : ''}>Estoque {qtyFmt(p.stock)} {unitLabel(p.unit)}</span>}</span>
+                      <span className="prod-price">{money(p.price)}<small>/{unitLabel(p.unit)}</small></span>
+                    </button>
+                  )
+                })}
               </div>
-            ))}
+            )}
           </div>
         </div>
 
         <div className="pdv-right">
-          <div className="card card-pad">
+          <div className="card card-pad" style={{ padding: 12 }}>
             <div className="row between">
-              <div className="row gap-8"><Landmark size={16} className="muted" /><span className="small muted">Caixa #{session?.id || '—'}</span></div>
-              {session ? <Badge tone="ok">Aberto</Badge> : <Badge tone="bad">Fechado</Badge>}
+              <button className="btn sm ghost" style={{ justifyContent: 'flex-start', flex: 1 }} onClick={() => setModal('customer')}>
+                <User size={16} /> {customer ? <b>{customer.name}</b> : <span className="muted">Consumidor final</span>}
+              </button>
+              {session ? <Badge tone="ok">Caixa #{session.id} aberto</Badge> : <button className="btn sm danger" onClick={() => setModal('open')}>Abrir caixa</button>}
             </div>
-            <div className="divider" style={{ margin: '12px 0' }} />
-            <button className="btn block" style={{ justifyContent: 'flex-start' }} onClick={() => setModal('customer')}>
-              <User size={16} /> {customer ? <b className="grow" style={{ textAlign: 'left' }}>{customer.name}</b> : <span className="grow muted" style={{ textAlign: 'left' }}>Consumidor final</span>} <kbd>F3</kbd>
-            </button>
+          </div>
+
+          <div className="card cart">
+            {cart.length === 0 ? (
+              <Empty icon={ShoppingCart} title="Carrinho vazio" text="Clique nos produtos ao lado para adicionar." />
+            ) : cart.map((it, i) => (
+              <div key={it.key} className="cart-row2" style={selectedRow === i ? { background: 'var(--brand-50)' } : undefined} onClick={() => setSelectedRow(i)}>
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, lineHeight: 1.25 }}>{it.description}</div>
+                  <div className="row gap-8 small muted mt-8">
+                    <div className="qty">
+                      <button onClick={(e) => { e.stopPropagation(); it.qty > 1 ? updRow(i, { qty: round2(it.qty - 1) }) : removeRow(i) }}><Minus size={14} /></button>
+                      <input value={it.qty} onChange={(e) => updRow(i, { qty: parseNum(e.target.value) || 0 })} onFocus={(e) => e.target.select()} />
+                      <button onClick={(e) => { e.stopPropagation(); updRow(i, { qty: round2(it.qty + 1) }) }}><Plus size={14} /></button>
+                    </div>
+                    <span>×</span>
+                    <input className="input" style={{ height: 32, width: 86, fontSize: 13, padding: '0 6px' }} defaultValue={String(it.unit_price).replace('.', ',')} title="Preço unitário"
+                      onBlur={(e) => updRow(i, { unit_price: round2(parseNum(e.target.value)) })}
+                      onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur() }} />
+                  </div>
+                </div>
+                <div className="col gap-4" style={{ alignItems: 'flex-end' }}>
+                  <b style={{ fontSize: 15 }}>{money(it.qty * it.unit_price)}</b>
+                  <button className="btn ghost sm icon" onClick={(e) => { e.stopPropagation(); removeRow(i) }}><Trash2 size={15} color="var(--bad)" /></button>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="total-box">
             <div className="row between"><span className="lbl">TOTAL A PAGAR</span><span className="lbl">{qtyFmt(itemsCount)} item(s)</span></div>
             <div className="big">{money(total)}</div>
-            <div className="row between small" style={{ opacity: .9, marginTop: 6 }}>
+            <div className="row between small" style={{ opacity: .9, marginTop: 4 }}>
               <span>Subtotal {money(subtotal)}</span>
               {Number(discount) > 0 && <span>Desconto -{money(discount)}</span>}
             </div>
           </div>
 
-          <button className="btn success xl block" disabled={!cart.length} onClick={openPay}>Finalizar venda <kbd style={{ background: 'rgba(255,255,255,.2)', color: '#fff', borderColor: 'transparent' }}>F9</kbd></button>
-
-          <div className="shortcuts">
-            <button className="btn" onClick={focusScan}><ScanBarcode size={15} /> Buscar <kbd>F2</kbd></button>
-            <button className="btn" onClick={() => setModal('discount')}><Percent size={15} /> Desconto <kbd>F4</kbd></button>
-            <button className="btn" onClick={() => setModal('avulso')}><PackagePlus size={15} /> Item avulso <kbd>F7</kbd></button>
-            <button className="btn danger" onClick={cancelSale}><X size={15} /> Cancelar <kbd>F6</kbd></button>
-            <button className="btn" onClick={() => nav('/caixa')}><Landmark size={15} /> Sangria / Fechar</button>
-            <button className="btn" onClick={() => nav('/vendas')}><Printer size={15} /> Reimprimir</button>
+          <div className="row gap-8">
+            <button className="btn" onClick={() => setModal('discount')}><Percent size={15} /> Desconto</button>
+            <button className="btn danger" onClick={cancelSale} disabled={!cart.length}><X size={15} /> Limpar</button>
+            <button className="btn success lg grow" disabled={!cart.length} onClick={openPay}>Finalizar venda</button>
           </div>
-          <div className="muted small center">Use <kbd>↑</kbd><kbd>↓</kbd> na busca · <kbd>Del</kbd> remove item selecionado</div>
+          <div className="row between small muted">
+            <a href="#/caixa">Sangria / fechar caixa</a>
+            <a href="#/vendas">Reimprimir cupom</a>
+          </div>
         </div>
       </div>
 
-      {modal === 'open' && <OpenCashModal onClose={() => { setModal(null); if (!session) nav('/') }} onOpened={(s) => { setSession(s); setModal(null); focusScan() }} />}
+      {modal === 'open' && <OpenCashModal onClose={() => { setModal(null); focusScan() }} onOpened={(s) => { setSession(s); setModal(null); focusScan() }} />}
       {modal === 'customer' && (
         <Modal title="Cliente da venda" onClose={() => { setModal(null); focusScan() }}>
           <CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c) { setModal(null); focusScan() } }} />
