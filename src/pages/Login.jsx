@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ScanBarcode, Hammer, Wallet, FileText, Boxes, Lightbulb } from 'lucide-react'
 import { supabase, translateError } from '../lib/supabase'
 import { useApp } from '../lib/store'
+import { DEFAULT_LOGO } from '../config'
 
 export default function Login() {
   const [mode, setMode] = useState('login')
@@ -43,8 +44,9 @@ export default function Login() {
   return (
     <div className="login">
       <div className="login-art">
-        <div className="row"><div className="brand-mark" style={{ background: 'rgba(255,255,255,.2)' }}>T</div><b style={{ fontSize: 20 }}>Tecnoarte</b></div>
+        <div />
         <div style={{ position: 'relative', zIndex: 1 }}>
+          <img src={DEFAULT_LOGO} alt="Tecnoarte" className="login-logo" />
           <h1>Sua loja inteira em um só lugar.</h1>
           <ul>
             <li><ScanBarcode size={20} /> Frente de caixa com leitor de código de barras</li>
@@ -58,6 +60,7 @@ export default function Login() {
       </div>
       <div className="login-form">
         <form className="card" onSubmit={submit}>
+          <img src={DEFAULT_LOGO} alt="Tecnoarte" className="login-mobile-logo" />
           <h1>{mode === 'login' ? 'Entrar' : mode === 'signup' ? 'Criar acesso' : 'Recuperar senha'}</h1>
           <p className="muted" style={{ margin: '6px 0 22px' }}>
             {first && mode !== 'reset' ? 'Primeiro acesso: a primeira conta criada vira administradora do sistema.' : 'Acesse o sistema da Tecnoarte.'}

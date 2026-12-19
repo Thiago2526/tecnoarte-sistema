@@ -56,11 +56,11 @@ export default function Dashboard() {
           <div className="card-body" style={{ height: 260 }}>
             <ResponsiveContainer>
               <BarChart data={chart}>
-                <defs><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7c3aed" /><stop offset="1" stopColor="#c026d3" /></linearGradient></defs>
+                <defs><linearGradient id="gb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2563eb" /><stop offset="1" stopColor="#1e3a8a" /></linearGradient></defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eee" />
                 <XAxis dataKey="dia" tickLine={false} axisLine={false} fontSize={12} />
                 <YAxis tickLine={false} axisLine={false} fontSize={12} tickFormatter={(v) => `R$${v}`} width={60} />
-                <Tooltip formatter={(v) => money(v)} cursor={{ fill: '#f3effe' }} />
+                <Tooltip formatter={(v) => money(v)} cursor={{ fill: '#eef3ff' }} />
                 <Bar dataKey="total" fill="url(#gb)" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

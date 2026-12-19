@@ -1,5 +1,6 @@
 import JsBarcode from 'jsbarcode'
 import QRCode from 'qrcode'
+import { DEFAULT_LOGO } from '../config'
 import { money, dateTimeFmt, dateFmt, qtyFmt, docFmt, phoneFmt } from './format'
 
 /** Imprime um HTML usando um iframe invisível (funciona com impressora térmica e A4) */
@@ -24,10 +25,11 @@ export function printHTML(html, { title = 'Impressão' } = {}) {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 
 function storeHeader(st, thermal) {
+  const logo = st.logo_url || DEFAULT_LOGO
   const addr = [st.street, st.number, st.district].filter(Boolean).join(', ')
   const city = [st.city, st.uf].filter(Boolean).join('/')
   return `
-    ${st.logo_url ? `<div class="c"><img src="${st.logo_url}" style="max-width:${thermal ? '60%' : '180px'};max-height:${thermal ? '70px' : '80px'};${thermal ? 'filter:grayscale(1) contrast(1.4)' : ''}"></div>` : ''}
+    ${logo ? `<div class="c"><img src="${logo}" style="max-width:${thermal ? '60%' : '180px'};max-height:${thermal ? '70px' : '80px'};${thermal ? 'filter:grayscale(1) contrast(1.4)' : ''}"></div>` : ''}
     <div class="c b big">${esc(st.legal_name || st.store_name)}</div>
     ${st.cnpj ? `<div class="c">CNPJ ${esc(docFmt(st.cnpj))}${st.ie ? ' · IE ' + esc(st.ie) : ''}</div>` : ''}
     ${addr ? `<div class="c">${esc(addr)}${city ? ' - ' + esc(city) : ''}</div>` : ''}
@@ -112,16 +114,16 @@ const a4Style = `
   <style>
     @page { size: A4; margin: 14mm; }
     body { font: 12px/1.45 'Segoe UI', Arial, sans-serif; color: #1c1830; margin: 0; }
-    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-bottom: 3px solid #6d28d9; padding-bottom: 14px; margin-bottom: 18px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; border-bottom: 3px solid #1d4ed8; padding-bottom: 14px; margin-bottom: 18px; }
     .top .c { text-align: left !important; }
-    h1 { font-size: 22px; margin: 0; color: #6d28d9; } .muted { color: #6b6785; }
+    h1 { font-size: 22px; margin: 0; color: #1d4ed8; } .muted { color: #6b6785; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th { text-align: left; background: #f3effe; color: #4c1d95; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 8px; }
+    th { text-align: left; background: #eef3ff; color: #1e3a8a; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; padding: 8px; }
     td { padding: 8px; border-bottom: 1px solid #e6e3f0; vertical-align: top; }
     .r { text-align: right; } .b { font-weight: 700; } .c { text-align: center; } .big { font-size: 16px; }
     .box { border: 1px solid #e6e3f0; border-radius: 10px; padding: 12px 14px; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .total { font-size: 20px; font-weight: 800; color: #6d28d9; }
+    .total { font-size: 20px; font-weight: 800; color: #1d4ed8; }
     .foot { margin-top: 26px; font-size: 11px; color: #6b6785; }
     .sign { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
     .sign div { border-top: 1px solid #1c1830; padding-top: 4px; text-align: center; font-size: 11px; }

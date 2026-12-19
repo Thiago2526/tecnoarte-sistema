@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { supabase } from '../lib/supabase'
+import { DEFAULT_LOGO } from '../config'
 
 const NAV = [
   { section: 'Vender' },
@@ -59,13 +60,8 @@ export default function Layout({ children }) {
     <div className="app">
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <div className="brand">
-          {settings.logo_url
-            ? <img src={settings.logo_url} alt={settings.store_name} style={{ background: '#fff', borderRadius: 10, padding: 4 }} />
-            : <div className="brand-mark">T</div>}
-          <div>
-            <div className="brand-name">{settings.store_name || 'Tecnoarte'}</div>
-            <div className="brand-sub">Gráfica · Papelaria · Personalizados</div>
-          </div>
+          <img src={settings.logo_url || DEFAULT_LOGO} alt={settings.store_name || 'Tecnoarte'} />
+          <div className="brand-sub">Gráfica · Papelaria · Personalizados</div>
         </div>
         <nav className="nav">
           {NAV.map((n, i) => n.section
@@ -82,9 +78,9 @@ export default function Layout({ children }) {
           <div className="avatar">{(profile.name || '?')[0].toUpperCase()}</div>
           <div className="grow">
             <div style={{ color: '#fff', fontWeight: 700, fontSize: 13 }}>{profile.name}</div>
-            <div style={{ fontSize: 11, color: '#8f87b3', textTransform: 'capitalize' }}>{profile.role}</div>
+            <div style={{ fontSize: 11, color: '#8b97b8', textTransform: 'capitalize' }}>{profile.role}</div>
           </div>
-          <button className="btn ghost icon sm" title="Sair" style={{ color: '#cfc9e6' }} onClick={() => supabase.auth.signOut()}><LogOut size={16} /></button>
+          <button className="btn ghost icon sm" title="Sair" style={{ color: '#c7d0e6' }} onClick={() => supabase.auth.signOut()}><LogOut size={16} /></button>
         </div>
       </aside>
       {open && <div className="drawer-overlay" style={{ zIndex: 55 }} onClick={() => setOpen(false)} />}

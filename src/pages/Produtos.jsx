@@ -202,7 +202,7 @@ function LabelsModal({ products, onClose }) {
 
 function CategoriesModal({ onClose }) {
   const { categories, setCategories, toast } = useApp()
-  const [f, setF] = useState({ name: '', area: 'papelaria', color: '#7c3aed' })
+  const [f, setF] = useState({ name: '', area: 'papelaria', color: '#1d4ed8' })
   async function add() {
     if (!f.name) return
     const c = await q(supabase.from('ta_categories').insert(f).select().single())
@@ -223,7 +223,7 @@ function CategoriesModal({ onClose }) {
       <table className="table"><tbody>
         {categories.map((c) => (
           <tr key={c.id}>
-            <td><input type="color" value={c.color || '#7c3aed'} onChange={(e) => upd(c, { color: e.target.value })} style={{ width: 30, height: 26, border: 0, background: 'none' }} /></td>
+            <td><input type="color" value={c.color || '#1d4ed8'} onChange={(e) => upd(c, { color: e.target.value })} style={{ width: 30, height: 26, border: 0, background: 'none' }} /></td>
             <td><input className="input" defaultValue={c.name} onBlur={(e) => e.target.value !== c.name && upd(c, { name: e.target.value })} /></td>
             <td style={{ width: 170 }}><select className="input" value={c.area} onChange={(e) => upd(c, { area: e.target.value })}>{AREAS.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}</select></td>
           </tr>

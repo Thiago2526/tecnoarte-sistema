@@ -7,7 +7,7 @@ import { money, todayISO, qtyFmt, pct, round2 } from '../lib/format'
 import { Loading, Stat, Badge } from '../components/ui'
 import { serviceLabel, serviceColor } from '../lib/constants'
 
-const COLORS = ['#7c3aed', '#f97316', '#0ea5e9', '#16a34a', '#eab308', '#ec4899', '#14b8a6', '#64748b', '#ef4444', '#8b5cf6']
+const COLORS = ['#1d4ed8', '#f0a500', '#0ea5e9', '#16a34a', '#eab308', '#ec4899', '#14b8a6', '#64748b', '#ef4444', '#8b5cf6']
 
 function csv(name, rows) {
   const txt = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\n')
@@ -81,7 +81,7 @@ export default function Relatorios() {
             <Stat icon={ShoppingBag} tone="info" label="Faturamento total" value={money(r.total + r.ordersTotal)} />
           </div>
           <div className="card mb-16"><div className="card-head"><h3>Vendas por dia</h3></div>
-            <div className="card-body" style={{ height: 260 }}><ResponsiveContainer><LineChart data={r.days}><CartesianGrid strokeDasharray="3 3" stroke="#eee" vertical={false} /><XAxis dataKey="dia" fontSize={11} /><YAxis fontSize={11} width={60} tickFormatter={(v) => `R$${v}`} /><Tooltip formatter={(v) => money(v)} /><Line type="monotone" dataKey="total" stroke="#7c3aed" strokeWidth={3} dot={false} /></LineChart></ResponsiveContainer></div></div>
+            <div className="card-body" style={{ height: 260 }}><ResponsiveContainer><LineChart data={r.days}><CartesianGrid strokeDasharray="3 3" stroke="#eee" vertical={false} /><XAxis dataKey="dia" fontSize={11} /><YAxis fontSize={11} width={60} tickFormatter={(v) => `R$${v}`} /><Tooltip formatter={(v) => money(v)} /><Line type="monotone" dataKey="total" stroke="#1d4ed8" strokeWidth={3} dot={false} /></LineChart></ResponsiveContainer></div></div>
           <div className="grid g3 mb-16">
             {[['Formas de pagamento', r.pay], ['Por categoria', r.cat.slice(0, 10)]].map(([t, d]) => (
               <div className="card" key={t}><div className="card-head"><h3>{t}</h3></div><div className="card-body">

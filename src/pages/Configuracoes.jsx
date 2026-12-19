@@ -57,7 +57,7 @@ export default function Configuracoes() {
                 </div>
               </div>
             </Field>
-            <Field label="Cor principal do sistema"><div className="row"><input type="color" value={f.brand_color || '#6d28d9'} onChange={set('brand_color')} style={{ width: 50, height: 40, border: 0 }} /><span className="mono small">{f.brand_color || '#6d28d9'}</span></div></Field>
+            <Field label="Cor principal do sistema"><div className="row"><input type="color" value={f.brand_color || '#1d4ed8'} onChange={set('brand_color')} style={{ width: 50, height: 40, border: 0 }} /><span className="mono small">{f.brand_color || '#1d4ed8'}</span></div></Field>
             <Input label="Nome fantasia" value={f.store_name} onChange={set('store_name')} />
             <Input label="Razão social" value={f.legal_name} onChange={set('legal_name')} />
             <Input label="CNPJ" value={f.cnpj} onChange={set('cnpj')} />
