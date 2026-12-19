@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useApp } from './lib/store'
 import Layout from './components/Layout'
-import Login from './pages/Login'
+import Login, { NewPassword } from './pages/Login'
 import { Loading } from './components/ui'
 import { supabase } from './lib/supabase'
 
@@ -22,8 +22,9 @@ const Relatorios = lazy(() => import('./pages/Relatorios'))
 const Configuracoes = lazy(() => import('./pages/Configuracoes'))
 
 export default function App() {
-  const { session, profile, accessError, settings } = useApp()
+  const { session, profile, accessError, settings, recovery } = useApp()
   if (session === undefined) return <Loading />
+  if (recovery && session) return <NewPassword />
   if (!session) return <Login />
   if (accessError) return (
     <div className="login-form" style={{ minHeight: '100vh' }}>

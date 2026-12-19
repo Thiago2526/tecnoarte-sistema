@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 import { SUPABASE_URL, SUPABASE_KEY } from '../config'
 
+// guardado antes do roteador mexer no endereço (links de e-mail do Supabase)
+export const INITIAL_HASH = typeof window !== 'undefined' ? window.location.hash : ''
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'tecnoarte-auth' }
 })

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { supabase, q } from './supabase'
+import { supabase, q, INITIAL_HASH } from './supabase'
 
 const AppCtx = createContext(null)
 export const useApp = () => useContext(AppCtx)
@@ -13,6 +13,7 @@ export function AppProvider({ children }) {
   const [categories, setCategories] = useState([])
   const [toasts, setToasts] = useState([])
   const [confirmState, setConfirmState] = useState(null)
+  const [recovery, setRecovery] = useState(() => INITIAL_HASH.includes('type=recovery'))
   const idRef = useRef(0)
 
   const toast = useCallback((msg, type = 'ok') => {
@@ -27,7 +28,10 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    const { data: sub } = supabase.auth.onAuthStateChange((e, s) => {
+      if (e === 'PASSWORD_RECOVERY') setRecovery(true)
+      setSession(s)
+    })
     return () => sub.subscription.unsubscribe()
   }, [])
 
@@ -66,7 +70,7 @@ export function AppProvider({ children }) {
 
   const value = {
     session, profile, accessError, settings, setSettings, methods, setMethods, categories, setCategories,
-    reloadBase: loadBase, toast, confirm,
+    reloadBase: loadBase, toast, confirm, recovery, setRecovery,
     isAdmin: profile && ['admin', 'gerente'].includes(profile.role),
     methodName: (k) => methods.find((m) => m.key === k)?.name || k,
   }

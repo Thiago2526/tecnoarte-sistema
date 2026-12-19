@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ScanBarcode, Hammer, Wallet, FileText, Boxes, Lightbulb } from 'lucide-react'
 import { supabase, translateError } from '../lib/supabase'
+import { useApp } from '../lib/store'
 
 export default function Login() {
   const [mode, setMode] = useState('login')
@@ -25,7 +26,10 @@ export default function Login() {
           options: { data: { name: form.name, app: 'tecnoarte' }, emailRedirectTo: window.location.origin + window.location.pathname },
         })
         if (error) throw error
-        if (!data.session) setMsg({ type: 'ok', text: 'Conta criada! Abra o e-mail de confirmação que enviamos e depois volte aqui para entrar.' })
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setMode('login')
+          setMsg({ type: 'warn', text: 'Esse e-mail já tem conta (por exemplo, do painel do Dindin). Entre com a senha dessa conta ou use "Esqueci a senha" para criar uma nova.' })
+        } else if (!data.session) setMsg({ type: 'ok', text: 'Conta criada! Abra o e-mail de confirmação que enviamos e depois volte aqui para entrar.' })
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), { redirectTo: window.location.origin + window.location.pathname })
         if (error) throw error
@@ -74,6 +78,40 @@ export default function Login() {
           </div>
         </form>
       </div>
+    </div>
+  )
+}
+
+export function NewPassword() {
+  const { setRecovery, toast } = useApp()
+  const [p1, setP1] = useState('')
+  const [p2, setP2] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+  async function save(e) {
+    e.preventDefault(); setErr(null)
+    if (p1.length < 6) return setErr('A senha precisa ter pelo menos 6 caracteres.')
+    if (p1 !== p2) return setErr('As duas senhas não são iguais.')
+    setBusy(true)
+    const { error } = await supabase.auth.updateUser({ password: p1 })
+    setBusy(false)
+    if (error) return setErr(translateError(error.message))
+    toast('Senha alterada! Você já está dentro do sistema.')
+    window.history.replaceState(null, '', window.location.pathname + '#/')
+    setRecovery(false)
+  }
+  return (
+    <div className="login-form" style={{ minHeight: '100vh' }}>
+      <form className="card" onSubmit={save}>
+        <h1>Criar nova senha</h1>
+        <p className="muted" style={{ margin: '6px 0 22px' }}>Digite a nova senha que você vai usar para entrar.</p>
+        <div className="col">
+          <div className="field"><label>Nova senha</label><input className="input" type="password" autoFocus value={p1} onChange={(e) => setP1(e.target.value)} /></div>
+          <div className="field"><label>Repita a nova senha</label><input className="input" type="password" value={p2} onChange={(e) => setP2(e.target.value)} /></div>
+          {err && <div className="alert bad">{err}</div>}
+          <button className="btn primary lg block" disabled={busy}>{busy ? <span className="spinner" /> : 'Salvar nova senha'}</button>
+        </div>
+      </form>
     </div>
   )
 }
