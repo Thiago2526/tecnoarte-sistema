@@ -334,3 +334,5 @@ table.table { width: 100%; border-collapse: collapse; }
 .pdv { grid-template-columns: minmax(0, 1fr) 420px; }
 .pdv-right .cart { flex: 1; min-height: 120px; overflow-y: auto; }
 @media (max-width: 1100px) { .catalog { max-height: 60vh; } .pdv-right .cart { max-height: 50vh; } }
+.scan-input { width: 100%; }
+.chip { font-family: inherit; color: var(--text-2); }
