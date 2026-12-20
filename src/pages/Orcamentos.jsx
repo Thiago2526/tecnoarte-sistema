@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { FileText, Plus, Printer, MessageCircle, CheckCircle2, Trash2, Copy, XCircle, Hammer } from 'lucide-react'
-import { supabase, q } from '../lib/supabase'
+import { FileText, Plus, Printer, MessageCircle, CheckCircle2, Trash2, Copy, XCircle, Hammer, ImagePlus, Download, Eye, Droplets } from 'lucide-react'
+import { supabase, q, uploadBlob, uploadPrivate, privateUrl } from '../lib/supabase'
+import { makePreview } from '../lib/watermark'
 import { useApp, useLoad } from '../lib/store'
 import { money, dateFmt, todayISO, parseNum, round2, whatsappLink, daysUntil } from '../lib/format'
 import { Badge, Empty, Loading, Modal, SearchBox, Input, Textarea, MoneyInput, CustomerPicker, ProductSearch, Field, Select, Stat } from '../components/ui'
@@ -63,11 +64,13 @@ function QuoteEditor({ quote, onClose, onSaved }) {
   const [items, setItems] = useState([])
   const [busy, setBusy] = useState(false)
   const [approve, setApprove] = useState(false)
+  const [arts, setArts] = useState([])
   const locked = ['convertido'].includes(f.status)
 
   useEffect(() => {
     if (!quote.id) return
     supabase.from('ta_quote_items').select('*').eq('quote_id', quote.id).order('sort').order('id').then(({ data }) => setItems(data || []))
+    supabase.from('ta_quote_arts').select('*').eq('quote_id', quote.id).order('sort').order('id').then(({ data }) => setArts(data || []))
     if (quote.customer_id) supabase.from('ta_customers').select('*').eq('id', quote.customer_id).single().then(({ data }) => setCustomer(data))
   }, [quote.id, quote.customer_id])
 
@@ -97,6 +100,7 @@ function QuoteEditor({ quote, onClose, onSaved }) {
     const txt = `Olá${s.customer_name ? ' ' + s.customer_name.split(' ')[0] : ''}! Segue o orçamento *Nº ${s.number}* da *${settings.store_name}*:\n\n` +
       items.map((i) => `• ${Number(i.qty)}x ${i.description}${i.details ? ` (${i.details})` : ''} — ${money(Number(i.qty) * Number(i.unit_price))}`).join('\n') +
       `${Number(s.discount) > 0 ? `\nDesconto: -${money(s.discount)}` : ''}\n\n*Total: ${money(s.total)}*\nPrazo: ${s.delivery_days ? s.delivery_days + ' dias úteis após aprovação' : 'a combinar'}\nVálido até ${dateFmt(s.valid_until)}.` +
+      `${arts.length ? `\n\n🎨 *Prévia da arte para aprovação:*\n${arts.map((a, i) => `${arts.length > 1 ? `Arte ${i + 1}: ` : ''}${a.preview_url}`).join('\n')}\nConfira nomes, cores e medidas e me responda *APROVADO* ou o que precisa ajustar.` : ''}` +
       `${settings.pix_key ? `\n\nPIX para o sinal: ${settings.pix_key}` : ''}\n\nPosso confirmar? 😊`
     const link = whatsappLink(phone, txt) || `https://wa.me/?text=${encodeURIComponent(txt)}`
     window.open(link, '_blank')
@@ -109,7 +113,7 @@ function QuoteEditor({ quote, onClose, onSaved }) {
         {f.id && <button className="btn" onClick={() => { const { id, number, status, order_id, created_at, updated_at, ...rest } = f; setF({ ...rest, status: 'rascunho', valid_until: todayISO(settings.quote_validity_days || 7) }); toast('Cópia criada: ajuste e clique em Salvar') }} title="Duplicar"><Copy size={16} /></button>}
         <div className="grow" />
         {!locked && <button className="btn" disabled={busy} onClick={async () => { if (await save()) toast('Orçamento salvo') }}>Salvar</button>}
-        <button className="btn" disabled={busy} onClick={async () => { const s = locked ? f : await save(); if (s) printQuote({ quote: s, items, settings }) }}><Printer size={16} /> Imprimir / PDF</button>
+        <button className="btn" disabled={busy} onClick={async () => { const s = locked ? f : await save(); if (s) printQuote({ quote: s, items, settings, arts }) }}><Printer size={16} /> Imprimir / PDF</button>
         <button className="btn" disabled={busy} onClick={sendWhats}><MessageCircle size={16} color="#16a34a" /> WhatsApp</button>
         {locked
           ? <button className="btn primary" onClick={() => nav(`/encomendas?id=${f.order_id}`)}><Hammer size={16} /> Ver encomenda</button>
@@ -136,6 +140,7 @@ function QuoteEditor({ quote, onClose, onSaved }) {
         ))}</tbody>
       </table></div>
       {!items.length && <div className="muted center" style={{ padding: 24 }}>Busque um produto/serviço acima ou digite um item avulso.</div>}
+      <QuoteArts quote={f} arts={arts} setArts={setArts} ensureSaved={async () => f.id ? f : await save()} locked={locked} />
       <div className="grid mt-16" style={{ gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1fr)' }}>
         <div className="col">
           <Textarea label="Observações para o cliente" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />
@@ -194,5 +199,89 @@ function ApproveModal({ quote, items, onClose, onDone }) {
         <Select label="Forma do sinal" value={method} onChange={(e) => setMethod(e.target.value)} options={methods.filter((m) => m.active && m.key !== 'mp_point').map((m) => ({ value: m.key, label: m.name }))} />
       </div>
     </Modal>
+  )
+}
+
+const ART_STATUS = { pendente: ['Aguardando aprovação', 'warn'], aprovada: ['Aprovada pelo cliente', 'ok'], ajustar: ['Pedir ajuste', 'bad'] }
+
+function QuoteArts({ quote, arts, setArts, ensureSaved, locked }) {
+  const { settings, toast, confirm } = useApp()
+  const [busy, setBusy] = useState(false)
+  const [view, setView] = useState(null)
+
+  async function onFiles(files) {
+    const list = [...files].filter((f) => /^image\/(png|jpe?g|webp|gif|bmp)$/i.test(f.type))
+    if (!list.length) return toast('Envie a arte como imagem (PNG ou JPG). Se for PDF/CorelDraw, exporte como imagem.', 'warn')
+    const q0 = await ensureSaved(); if (!q0?.id) return
+    setBusy(true)
+    try {
+      const added = []
+      for (const file of list) {
+        const preview = await makePreview(file, { storeName: settings.store_name || 'Tecnoarte', label: `· Orçamento ${q0.number}`, logoUrl: settings.logo_url })
+        const [preview_url, original_path] = await Promise.all([uploadBlob(preview, 'previas', 'jpg'), uploadPrivate(file, `artes/orcamento-${q0.id}`)])
+        const row = await q(supabase.from('ta_quote_arts').insert({ quote_id: q0.id, name: file.name, preview_url, original_path, sort: arts.length + added.length }).select().single())
+        added.push(row)
+      }
+      setArts([...arts, ...added]); toast(added.length > 1 ? `${added.length} artes adicionadas com marca d'água` : "Arte adicionada com marca d'água")
+    } catch (e) { toast(e.message, 'bad') } finally { setBusy(false) }
+  }
+  async function setStatus(a, status) {
+    await q(supabase.from('ta_quote_arts').update({ status }).eq('id', a.id))
+    setArts(arts.map((x) => x.id === a.id ? { ...x, status } : x))
+  }
+  async function remove(a) {
+    if (!(await confirm({ message: `Remover a arte "${a.name || ''}" deste orçamento?`, danger: true, ok: 'Remover' }))) return
+    await q(supabase.from('ta_quote_arts').delete().eq('id', a.id))
+    if (a.original_path) await supabase.storage.from('tecnoarte-privado').remove([a.original_path])
+    setArts(arts.filter((x) => x.id !== a.id))
+  }
+  async function openOriginal(a, download) {
+    try { window.open(await privateUrl(a.original_path, download), '_blank') } catch (e) { toast(e.message, 'bad') }
+  }
+
+  return (
+    <div className="card card-pad mt-16">
+      <div className="row between wrap mb-8">
+        <div>
+          <h3><Droplets size={16} style={{ verticalAlign: -2, color: 'var(--brand)' }} /> Artes para o cliente aprovar</h3>
+          <div className="muted small">O cliente recebe só a <b>prévia com marca d'água</b> e em resolução baixa, que não serve pra imprimir. A arte original fica guardada só para a loja.</div>
+        </div>
+        {!locked && <label className={`btn ${busy ? '' : 'primary'}`} style={busy ? { pointerEvents: 'none', opacity: .6 } : undefined}>
+          {busy ? <span className="spinner" /> : <ImagePlus size={16} />} {busy ? 'Aplicando marca d\'água…' : 'Adicionar arte'}
+          <input type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles(e.target.files); e.target.value = '' }} />
+        </label>}
+      </div>
+      {!arts.length ? (
+        <div className="muted small center" style={{ padding: 18, border: '1px dashed var(--border-strong)', borderRadius: 12 }}
+          onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!locked) onFiles(e.dataTransfer.files) }}>
+          Nenhuma arte ainda. Clique em “Adicionar arte” ou arraste a imagem aqui.
+        </div>
+      ) : (
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 12 }}>
+          {arts.map((a, i) => (
+            <div key={a.id} className="card" style={{ overflow: 'hidden' }}>
+              <img src={a.preview_url} style={{ width: '100%', height: 150, objectFit: 'cover', cursor: 'zoom-in', display: 'block', background: '#f1f1f1' }} onClick={() => setView(a)} />
+              <div style={{ padding: 10 }} className="col gap-8">
+                <div className="small b" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Arte {i + 1}{a.name ? ` · ${a.name}` : ''}</div>
+                <select className="input" style={{ height: 32, fontSize: 12.5 }} value={a.status} onChange={(e) => setStatus(a, e.target.value)}>
+                  {Object.entries(ART_STATUS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+                <div className="row gap-4">
+                  <a className="btn sm grow" href={a.preview_url} target="_blank" rel="noreferrer" title="Prévia que vai para o cliente"><Eye size={13} /> Prévia</a>
+                  {a.original_path && <button className="btn sm icon" title="Baixar arte original (só da loja)" onClick={() => openOriginal(a, true)}><Download size={13} /></button>}
+                  {!locked && <button className="btn sm icon danger" title="Remover" onClick={() => remove(a)}><Trash2 size={13} /></button>}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {view && (
+        <Modal title={`Prévia · ${view.name || 'arte'}`} size="lg" onClose={() => setView(null)}>
+          <img src={view.preview_url} style={{ width: '100%', borderRadius: 12 }} />
+          <div className="muted small mt-8">É exatamente isso que o cliente recebe no WhatsApp e no PDF do orçamento.</div>
+        </Modal>
+      )}
+    </div>
   )
 }

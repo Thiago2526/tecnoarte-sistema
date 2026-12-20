@@ -130,7 +130,7 @@ const a4Style = `
   </style>`
 
 /** Orçamento em A4 (também serve para salvar em PDF) */
-export function printQuote({ quote, items, settings: st }) {
+export function printQuote({ quote, items, settings: st, arts = [] }) {
   printHTML(`${a4Style}
   <div class="top">
     <div>${storeHeader(st, false)}</div>
@@ -152,6 +152,9 @@ export function printQuote({ quote, items, settings: st }) {
     <tr><td class="b">TOTAL</td><td class="r total">${money(quote.total)}</td></tr>
   </table>
   ${quote.notes ? `<div class="box" style="margin-top:14px"><div class="muted">Observações</div>${esc(quote.notes).replace(/\n/g, '<br>')}</div>` : ''}
+  ${arts.length ? `<div style="margin-top:16px;page-break-inside:avoid"><div class="b" style="margin-bottom:8px">Prévia da arte para aprovação</div>
+    <div style="display:grid;grid-template-columns:repeat(${arts.length > 1 ? 2 : 1},1fr);gap:10px">${arts.map((a) => `<img src="${a.preview_url}" style="width:100%;max-height:${arts.length > 1 ? 260 : 420}px;object-fit:contain;border:1px solid #e3e7f0;border-radius:8px">`).join('')}</div>
+    <div class="muted" style="font-size:10.5px;margin-top:6px">Imagem ilustrativa com marca d'água, apenas para conferência. Confira textos, nomes, cores e medidas antes de aprovar.</div></div>` : ''}
   <div class="foot">${esc(quote.terms || st.quote_terms || '').replace(/\n/g, '<br>')}${st.pix_key ? `<br><b>PIX:</b> ${esc(st.pix_key)}` : ''}</div>
   <div class="sign"><div>${esc(st.store_name)}</div><div>De acordo - Cliente</div></div>`, { title: `Orçamento ${quote.number}` })
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Boxes, Hammer, Plus, Clock, Printer, MessageCircle, Upload, CheckSquare, Square, Wallet, Trash2, LayoutGrid, List, PackageCheck, User, Paperclip, ChevronRight } from 'lucide-react'
-import { supabase, q, uploadFile } from '../lib/supabase'
+import { supabase, q, uploadFile, privateUrl } from '../lib/supabase'
 import { useApp, useLoad } from '../lib/store'
 import { money, dateFmt, dateTimeFmt, relDays, daysUntil, parseNum, round2, todayISO, whatsappLink, phoneFmt, qtyFmt } from '../lib/format'
 import { Badge, Empty, Loading, Modal, Drawer, SearchBox, Input, Textarea, MoneyInput, CustomerPicker, ProductSearch, Field, Select, Tabs, MaterialSearch } from '../components/ui'
@@ -261,6 +261,7 @@ function OrderDrawer({ id, onClose, onChanged }) {
               {o.art_url && (/\.(png|jpe?g|webp|gif|svg)$/i.test(o.art_url)
                 ? <a href={o.art_url} target="_blank" rel="noreferrer"><img src={o.art_url} style={{ maxHeight: 120, borderRadius: 10, border: '1px solid var(--border)' }} /></a>
                 : <a className="btn sm" href={o.art_url} target="_blank" rel="noreferrer"><Paperclip size={14} /> Abrir arquivo</a>)}
+              {o.art_original_path && <button className="btn sm" onClick={async () => { try { window.open(await privateUrl(o.art_original_path, true), '_blank') } catch (e) { toast(e.message, 'bad') } }}><Paperclip size={14} /> Baixar arte original (para produzir)</button>}
               <label className="btn sm"><Upload size={14} /> {o.art_url ? 'Trocar arte' : 'Enviar arte'}<input type="file" hidden onChange={async (e) => {
                 const file = e.target.files[0]; if (!file) return
                 try { const url = await uploadFile(file, 'artes'); await patch({ art_url: url }, 'Arte anexada'); toast('Arte enviada') } catch (er) { toast(er.message, 'bad') }

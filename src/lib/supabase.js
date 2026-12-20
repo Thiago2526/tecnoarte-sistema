@@ -34,6 +34,28 @@ export async function uploadFile(file, folder = 'misc') {
   return supabase.storage.from('tecnoarte').getPublicUrl(path).data.publicUrl
 }
 
+/** Envia um arquivo/Blob para a pasta pública (prévias, logo, fotos) */
+export async function uploadBlob(blob, folder, ext = 'jpg') {
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+  const { error } = await supabase.storage.from('tecnoarte').upload(path, blob, { cacheControl: '3600', contentType: blob.type || undefined })
+  if (error) throw new Error(error.message)
+  return supabase.storage.from('tecnoarte').getPublicUrl(path).data.publicUrl
+}
+/** Guarda o arquivo ORIGINAL na pasta privada (só a loja acessa) */
+export async function uploadPrivate(file, folder) {
+  const ext = (file.name.split('.').pop() || 'bin').toLowerCase()
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+  const { error } = await supabase.storage.from('tecnoarte-privado').upload(path, file, { upsert: false })
+  if (error) throw new Error(error.message)
+  return path
+}
+/** Link temporário (10 min) para baixar um arquivo privado */
+export async function privateUrl(path, download = false) {
+  const { data, error } = await supabase.storage.from('tecnoarte-privado').createSignedUrl(path, 600, download ? { download: true } : undefined)
+  if (error) throw new Error(error.message)
+  return data.signedUrl
+}
+
 /** Chama uma Edge Function (Mercado Pago / NFC-e) */
 export async function callFn(name, body) {
   const { data, error } = await supabase.functions.invoke(name, { body })
