@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Package, Plus, Tag, Barcode, Upload, Pencil, Wand2, Copy } from 'lucide-react'
 import { supabase, q, uploadFile } from '../lib/supabase'
 import { useApp, useLoad } from '../lib/store'
-import { money, qtyFmt, pct, generateEAN13, round2 } from '../lib/format'
+import { money, qtyFmt, pct, generateEAN13, round2, parseNum } from '../lib/format'
 import { Badge, Empty, Loading, Modal, SearchBox, Input, Select, MoneyInput, Field, Textarea, Tabs, MaterialSearch } from '../components/ui'
 import { printLabels } from '../lib/print'
 import { AREAS } from '../lib/constants'
@@ -101,6 +101,7 @@ export function ProductForm({ product, onClose, onSaved }) {
   }, [product.id, product._copyFrom])
   const bomCost = round2(bom.reduce((s, b) => s + b.qtyStock * b.cost, 0))
   const [tab, setTab] = useState('geral')
+  const [stockNow, setStockNow] = useState(null) // estoque digitado na edição (null = não mexeu)
   const [busy, setBusy] = useState(false)
   const [markup, setMarkup] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e })
@@ -111,14 +112,20 @@ export function ProductForm({ product, onClose, onSaved }) {
     setBusy(true)
     try {
       const row = { ...f, name: f.name.trim(), barcode: f.barcode?.trim() || null, category_id: f.category_id || null, supplier_id: f.supplier_id || null,
-        cost: Number(f.cost) || 0, price: Number(f.price) || 0, min_stock: Number(f.min_stock) || 0, origem: Number(f.origem) || 0 }
-      const initialStock = Number(row.stock) || 0
+        cost: Number(f.cost) || 0, price: Number(f.price) || 0, min_stock: parseNum(f.min_stock), origem: Number(f.origem) || 0 }
+      const initialStock = parseNum(row.stock)
       delete row.stock; delete row.created_at; delete row.updated_at; delete row._copyFrom
       if (row.type === 'servico') row.track_stock = false
       if (row.type === 'materia_prima') row.is_material = true
       let saved
-      if (f.id) saved = await q(supabase.from('ta_products').update(row).eq('id', f.id).select().single())
-      else {
+      if (f.id) {
+        saved = await q(supabase.from('ta_products').update(row).eq('id', f.id).select().single())
+        // só mexe no estoque se a quantidade foi alterada; a diferença usa o estoque atual do banco (pode ter havido venda enquanto a tela estava aberta)
+        if (saved.track_stock && stockNow !== null && stockNow.trim() !== '' && parseNum(stockNow) !== Number(f.stock)) {
+          const diff = +(parseNum(stockNow) - Number(saved.stock)).toFixed(3)
+          if (diff) await q(supabase.from('ta_stock_movements').insert({ product_id: saved.id, type: 'ajuste', qty: diff, reason: 'Ajuste no cadastro do produto' }))
+        }
+      } else {
         saved = await q(supabase.from('ta_products').insert(row).select().single())
         if (initialStock && saved.track_stock) await q(supabase.from('ta_stock_movements').insert({ product_id: saved.id, type: 'entrada', qty: initialStock, unit_cost: row.cost, reason: 'Estoque inicial' }))
       }
@@ -177,8 +184,11 @@ export function ProductForm({ product, onClose, onSaved }) {
       {tab === 'estoque' && (
         <div className="grid g3">
           <label className="check spanall"><input type="checkbox" checked={f.track_stock} disabled={f.type === 'servico'} onChange={set('track_stock')} /> Controlar estoque deste item</label>
+          {f.type === 'servico' && <div className="alert info spanall small">Serviço não tem estoque. Para controlar a quantidade deste item, mude para produto.
+            <button className="btn sm" type="button" style={{ marginLeft: 8 }} onClick={() => setF({ ...f, type: 'produto', track_stock: true })}>Mudar para produto com estoque</button></div>}
           {!f.id && <Input label="Estoque inicial" inputMode="decimal" value={f.stock} onChange={set('stock')} disabled={!f.track_stock} />}
-          {f.id && <Field label="Estoque atual"><div className="input" style={{ display: 'flex', alignItems: 'center', background: 'var(--surface-2)' }}>{qtyFmt(f.stock)} {f.unit}</div><span className="hint">Para alterar, use Estoque › Entrada/Ajuste</span></Field>}
+          {f.id && <Input label={`Estoque atual (${unitLabel(f.unit)})`} inputMode="decimal" value={stockNow ?? qtyFmt(f.stock)} onChange={(e) => setStockNow(e.target.value)} disabled={!f.track_stock}
+            hint={f.track_stock ? 'Digite a quantidade que você tem agora. A mudança fica registrada em Estoque › Movimentações.' : 'Marque “Controlar estoque deste item” para informar a quantidade.'} />}
           <Input label="Estoque mínimo (alerta)" inputMode="decimal" value={f.min_stock} onChange={set('min_stock')} disabled={!f.track_stock} />
           <Field label="Medida alternativa (opcional)" className="spanall" hint="Para itens que você compra inteiros e usa em pedaços. Ex.: 1 CHAPA de MDF 60×40 = 2400 cm² · 1 RL de vinil = 5 m · 1 PCT = 100 UN">
             <div className="row gap-8">
