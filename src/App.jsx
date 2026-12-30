@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useApp } from './lib/store'
 import Layout from './components/Layout'
 import Login, { NewPassword } from './pages/Login'
@@ -19,10 +19,15 @@ const Financeiro = lazy(() => import('./pages/Financeiro'))
 const Caixa = lazy(() => import('./pages/Caixa'))
 const Fiscal = lazy(() => import('./pages/Fiscal'))
 const Relatorios = lazy(() => import('./pages/Relatorios'))
+const Estudio = lazy(() => import('./pages/Estudio'))
+const CatalogoPublico = lazy(() => import('./pages/CatalogoPublico'))
 const Configuracoes = lazy(() => import('./pages/Configuracoes'))
 
 export default function App() {
   const { session, profile, accessError, settings, recovery } = useApp()
+  const loc = useLocation()
+  // catálogo público: o cliente abre sem login
+  if (loc.pathname.startsWith('/c/')) return <Suspense fallback={<Loading />}><Routes><Route path="/c/:slug" element={<CatalogoPublico />} /><Route path="*" element={<CatalogoPublico />} /></Routes></Suspense>
   if (session === undefined) return <Loading />
   if (recovery && session) return <NewPassword />
   if (!session) return <Login />
@@ -48,6 +53,7 @@ export default function App() {
           <Route path="/clientes" element={<Clientes />} />
           <Route path="/fornecedores" element={<Fornecedores />} />
           <Route path="/orcamentos" element={<Orcamentos />} />
+          <Route path="/estudio" element={<Estudio />} />
           <Route path="/encomendas" element={<Encomendas />} />
           <Route path="/financeiro" element={<Financeiro />} />
           <Route path="/caixa" element={<Caixa />} />

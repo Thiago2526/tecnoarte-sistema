@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, ScanBarcode, Receipt, Package, Boxes, Users, Truck, FileText, Hammer,
-  Wallet, Landmark, FileCheck2, BarChart3, Settings, LogOut, Menu,
+  Wallet, Landmark, FileCheck2, BarChart3, Settings, LogOut, Menu, Palette,
 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { supabase } from '../lib/supabase'
@@ -17,6 +17,7 @@ const NAV = [
   { section: 'Personalizados' },
   { to: '/orcamentos', icon: FileText, label: 'Orçamentos' },
   { to: '/encomendas', icon: Hammer, label: 'Encomendas', countKey: 'orders' },
+  { to: '/estudio', icon: Palette, label: 'Estúdio' },
   { section: 'Cadastros' },
   { to: '/produtos', icon: Package, label: 'Produtos e serviços' },
   { to: '/estoque', icon: Boxes, label: 'Estoque', countKey: 'low' },

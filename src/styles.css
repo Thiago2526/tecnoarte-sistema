@@ -336,3 +336,56 @@ table.table { width: 100%; border-collapse: collapse; }
 @media (max-width: 1100px) { .catalog { max-height: 60vh; } .pdv-right .cart { max-height: 50vh; } }
 .scan-input { width: 100%; }
 .chip { font-family: inherit; color: var(--text-2); }
+
+/* ---------- Estúdio ---------- */
+.studio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .studio { grid-template-columns: minmax(0, 1fr); } }
+.prod-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.stage3d { height: min(58vh, 560px); min-height: 320px; position: relative; }
+.art-stage { position: relative; display: grid; place-items: center; background: #e9edf5; border-radius: 12px; min-height: 120px; }
+.art-stage canvas { box-shadow: 0 2px 10px rgba(15, 23, 42, .14); max-width: 100%; }
+.art-hint { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; pointer-events: none; color: #475569; font-weight: 600; }
+.art-hint { background: rgba(255, 255, 255, .55); border-radius: 12px; }
+.art-props { display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.color { width: 52px; height: 38px; padding: 3px; border: 1px solid var(--border-strong); border-radius: 10px; background: #fff; cursor: pointer; flex-shrink: 0; }
+.range { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.range b { float: right; color: var(--text); }
+.range input { width: 100%; accent-color: var(--brand); display: block; margin-top: 4px; }
+.swatch { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border-strong); cursor: pointer; }
+.swatch.on { outline: 2px solid var(--brand); outline-offset: 2px; }
+.pick-list { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; }
+.pick-list > button, .pick-list > label { border: 0; background: none; text-align: left; padding: 10px 8px; font: inherit; font-weight: 600; border-bottom: 1px solid var(--border); cursor: pointer; }
+.pick-list > button:hover, .pick-list > label:hover { background: var(--brand-50); }
+.slicer-box { position: relative; height: calc(100vh - 150px); min-height: 560px; overflow: hidden; --vp-accent: #1d4ed8; --vp-accent-rgb: 29, 78, 216; --vp-accent-hover: #2563eb; --vp-accent-deep: #17307a; --vp-accent-ink: #1e40af; --vp-accent-on-dark: #ffd34d; --vp-accent-soft: #eef3ff; --vp-accent-soft-border: #b9ccff; }
+.gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.gal.big { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.gal img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border-radius: 10px; }
+.gal button:not(.btn) { border: 3px solid transparent; padding: 0; border-radius: 13px; background: none; cursor: pointer; }
+.gal button.on { border-color: var(--brand); }
+.gal figure { margin: 0; overflow: hidden; } .gal figure img { border-radius: 0; } .gal figcaption { padding: 10px 12px; }
+.cat-card { padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; overflow: hidden; }
+.cat-thumbs { display: flex; height: 120px; background: var(--brand-50); } .cat-thumbs img { flex: 1; min-width: 0; object-fit: cover; }
+.cat-item { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.cat-pic { width: 84px; height: 84px; border-radius: 10px; border: 1px dashed var(--border-strong); background: var(--surface-2); padding: 0; overflow: hidden; cursor: pointer; color: var(--muted); flex-shrink: 0; }
+.cat-pic img { width: 100%; height: 100%; object-fit: cover; } .cat-pr { width: 130px; }
+.cat-preview { overflow: hidden auto; position: sticky; top: 76px; max-height: calc(100vh - 100px); container-type: inline-size; }
+@media (max-width: 1100px) { .cat-preview { position: static; max-height: none; } }
+
+/* catálogo como o cliente vê */
+.cat { background: #fff; color: #0f172a; min-height: 100%; }
+.cat-head { position: relative; background: var(--cat); color: #fff; text-align: center; overflow: hidden; }
+.cat-head.with-cover::after { content: ''; position: absolute; inset: 0; background: var(--cat); opacity: .72; }
+.cat-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cat-head-in { position: relative; z-index: 1; padding: 36px 20px 40px; max-width: 720px; margin: 0 auto; }
+.cat-logo { max-width: 210px; max-height: 120px; object-fit: contain; }
+.cat h1 { font-size: 30px; margin-top: 8px; } .cat-head p { font-size: 16px; margin: 6px 0 0; }
+.cat-btn { display: inline-flex; gap: 8px; align-items: center; background: #fff; color: #0f172a; font-weight: 800; border-radius: 999px; padding: 12px 22px; margin-top: 20px; }
+.cat-body { padding: 8px 18px 32px; max-width: 1120px; margin: 0 auto; }
+.cat h2 { color: var(--cat); font-size: 21px; margin: 28px 0 14px; } .cat section:first-child .cat-grid:first-child { margin-top: 24px; }
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 16px; }
+.cat article { border: 1px solid #e3e7f0; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+.cat article > img, .cat-noimg { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+.cat-noimg { display: grid; place-items: center; background: #eef2fb; color: var(--cat); font-size: 54px; font-weight: 800; }
+.cat-info { padding: 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; } .cat-info h3 { font-size: 16px; } .cat-info p { margin: 0; color: #4b5568; font-size: 13.5px; white-space: pre-line; }
+.cat-price { font-weight: 800; font-size: 18px; margin-top: auto; } .cat-info a { background: var(--cat); color: #fff; border-radius: 10px; font-weight: 700; text-align: center; padding: 10px; }
+.cat-foot { text-align: center; padding: 24px 20px 36px; border-top: 1px solid #e3e7f0; color: #4b5568; } .cat-foot div { display: flex; flex-wrap: wrap; gap: 8px 22px; justify-content: center; } .cat-foot svg { vertical-align: -3px; } .cat-foot a { color: inherit; font-weight: 700; }
