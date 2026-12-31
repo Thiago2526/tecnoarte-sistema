@@ -413,3 +413,9 @@ table.table { width: 100%; border-collapse: collapse; }
 .cat-add.line { background: #fff; color: var(--cat); border: 2px solid var(--cat); }
 .cat-enc small { display: block; font-weight: 700; color: #4b5568; margin-bottom: 3px; } .cat-qty button:disabled { opacity: .3; cursor: default; }
 .cat-hint { margin: 8px 0 0; font-size: 13.5px; color: #4b5568; } .cat-hint button { border: 0; background: none; color: var(--cat); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px; }
+/* serviços feitos só na loja: tabela de preços */
+.cat-jump { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin-top: 16px; border: 2px solid var(--cat); border-radius: 12px; background: #fff; color: var(--cat); font: inherit; font-weight: 700; cursor: pointer; }
+.cat-local { margin-top: 36px; padding: 20px 18px; background: #f3f6fc; border-radius: 18px; scroll-margin-top: 12px; }
+.cat-local h2 { margin: 0; display: flex; align-items: center; gap: 8px; } .cat-local > p { margin: 6px 0 0; color: #4b5568; } .cat-local > p svg { vertical-align: -2px; }
+.cat-table h3 { font-size: 16px; margin: 20px 0 2px; } .cat-table ul { list-style: none; margin: 0; padding: 0; }
+.cat-table li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 11px 0; border-bottom: 1px solid #d5dceb; } .cat-table li span { overflow-wrap: anywhere; } .cat-table li b { white-space: nowrap; } .cat-table small { display: block; color: #4b5568; font-size: 13px; }

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { MessageCircle, AtSign, Clock, Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react'
+import { MessageCircle, AtSign, Clock, Minus, Plus, ShoppingCart, Store, Trash2, X } from 'lucide-react'
 import { money, whatsappLink } from '../lib/format'
+import { isLocal } from '../lib/estudio'
 
-export const sectionsOf = (c) => { const m = new Map(); for (const i of c.items || []) { const k = i.section || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(i) } return [...m] }
+/** Itens por seção. local = true traz só os serviços feitos na loja; false, só o que dá para pedir */
+export const sectionsOf = (c, local = false) => { const m = new Map(); for (const i of c.items || []) { if (isLocal(i) !== local) continue; const k = i.section || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(i) } return [...m] }
 export const priceText = (c, i) => !c.show_prices || i.price === '' || i.price == null || !(Number(i.price) > 0) ? 'Sob consulta' : `${i.from ? 'a partir de ' : ''}${money(i.price)}`
 const safeUrl = (u) => /^(https:|data:image\/)/.test(u || '') ? u : null
 
@@ -57,7 +59,7 @@ export default function CatalogView({ c, cartKey }) {
   const [cart, setCart] = useCart(cartKey)
   const [open, setOpen] = useState(false)
   const [sent, setSent] = useState(false)
-  const lines = (c.items || []).flatMap((i) => {
+  const lines = (c.items || []).filter((i) => !isLocal(i)).flatMap((i) => {
     const o = offer(i), out = [], ready = o.stock == null ? cart.q[i.id] || 0 : Math.min(o.stock, cart.q[i.id] || 0)
     if (ready > 0 && !(o.stock == null && o.order)) out.push({ key: i.id, i, q: ready, max: o.stock, kind: o.stock == null ? 'balcao' : 'pronta', n: cart.n?.[i.id] || '' })
     if (o.order && cart.q[i.id + E] > 0) out.push({ key: i.id + E, i, q: cart.q[i.id + E], kind: 'encomenda', n: cart.n?.[i.id + E] || '' })
@@ -74,6 +76,7 @@ export default function CatalogView({ c, cartKey }) {
     document.body.style.overflow = 'hidden'; window.addEventListener('keydown', esc)
     return () => { document.body.style.overflow = old; window.removeEventListener('keydown', esc) }
   }, [open])
+  const localRef = useRef(null), here = sectionsOf(c, true), forSale = sectionsOf(c)
   const talk = whatsappLink(c.whatsapp, 'Olá! Vi o catálogo de vocês e queria tirar uma dúvida.')
   return (
     <div className="cat" style={{ '--cat': color }}>
@@ -87,7 +90,8 @@ export default function CatalogView({ c, cartKey }) {
         </div>
       </header>
       <div className="cat-body">
-        {sectionsOf(c).map(([s, items]) => (
+        {here.length > 0 && forSale.length > 0 && <button className="cat-jump" onClick={() => localRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Store size={18} /> Ver preços dos serviços na loja</button>}
+        {forSale.map(([s, items]) => (
           <section key={s}>
             {s && <h2>{s}</h2>}
             <div className="cat-grid">{items.map((i) => (
@@ -103,6 +107,11 @@ export default function CatalogView({ c, cartKey }) {
             ))}</div>
           </section>
         ))}
+        {here.length > 0 && <section className="cat-local" ref={localRef}>
+          <h2><Store size={22} /> Serviços na loja</h2>
+          <p>Feitos na hora, somente no local. É só vir até a loja!{c.hours && <><br /><Clock size={15} /> {c.hours}</>}</p>
+          {here.map(([s, items]) => <div key={s} className="cat-table">{s && <h3>{s}</h3>}<ul>{items.map((i) => <li key={i.id}><span>{i.name}{i.desc && <small>{i.desc}</small>}</span><b>{priceText(c, i)}</b></li>)}</ul></div>)}
+        </section>}
       </div>
       <footer className="cat-foot">
         {c.note && <p>{c.note}</p>}

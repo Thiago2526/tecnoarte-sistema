@@ -26,7 +26,9 @@ export async function publishCatalog(slug, data) {
 }
 export const unpublishCatalog = (slug) => q(supabase.storage.from('tecnoarte').remove([catPath(slug)]))
 /** Serviço feito na hora, no balcão: não tem encomenda nem estoque para mostrar */
-export const isCounter = (i) => { const t = `${i.name || ''} ${i.section || ''}`; return /c[óo]pia|xerox|plastifica|lamina[çc]|encaderna/i.test(t) || (/impress[ãa]o/i.test(t) && /\ba[34]\b|p&b|preto e branco/i.test(t) && !/3d/i.test(t)) }
+export const isCounter = (i) => { const t = `${i.name || ''} ${i.section || ''}`; return /c[óo]pia|xerox|digitaliza|escanea|plastifica|lamina[çc]|encaderna/i.test(t) || (/impress[ãa]o/i.test(t) && /\ba[34]\b|p&b|preto e branco/i.test(t) && !/3d/i.test(t)) }
+/** Só na loja: aparece na tabela de preços, sem carrinho. Item antigo, sem a marcação, vai pelo tipo de serviço */
+export const isLocal = (i) => i.local ?? (!i.order && !i.stk && isCounter(i))
 /** Estoque ao vivo dos itens de um catálogo publicado: { idDoItem: quantidade } */
 export async function fetchCatalogStock(slug) {
   const { data, error } = await supabase.rpc('ta_catalog_stock', { p_slug: slug })

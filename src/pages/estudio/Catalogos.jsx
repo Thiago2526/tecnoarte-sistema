@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, BookOpen, Copy, ExternalLink, Globe, ImagePlus, Images, Link2, MessageCircle, Package, Plus, Printer, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, BookOpen, Copy, ExternalLink, Globe, ImagePlus, Images, Link2, MessageCircle, Package, Plus, Printer, Store, Trash2 } from 'lucide-react'
 import { supabase, q } from '../../lib/supabase'
 import { useApp, useLoad } from '../../lib/store'
 import { money, dateFmt, qtyFmt } from '../../lib/format'
 import { fileSlug } from '../../lib/arte'
-import { listGallery, saveToGallery, publishCatalog, unpublishCatalog, catalogLink, isCounter } from '../../lib/estudio'
+import { listGallery, saveToGallery, publishCatalog, unpublishCatalog, catalogLink, isCounter, isLocal } from '../../lib/estudio'
 import { DEFAULT_LOGO } from '../../config'
 import { Badge, Empty, Input, Loading, Modal, MoneyInput, SearchBox, Textarea } from '../../components/ui'
 import CatalogView, { priceText, sectionsOf } from '../../components/CatalogView'
@@ -12,7 +12,7 @@ import { printHTML } from '../../lib/print'
 
 const parse = (v) => Number(String(v ?? '').replace(/\./g, (m, k, s) => s.includes(',') ? '' : m).replace(',', '.')) || 0
 /** Preenche estoque e encomenda pelo tipo do produto; serviço de balcão (cópia, plastificação…) fica sem os dois */
-const withOffer = (i, p) => { const b = isCounter(i); return { ...i, pid: p?.id ?? null, order: !b, stk: !b && !!p?.track_stock && p.type !== 'servico' } }
+const withOffer = (i, p) => { const b = isCounter(i); return { ...i, pid: p?.id ?? null, local: b, order: !b, stk: !b && !!p?.track_stock && p.type !== 'servico' } }
 const uid = () => Math.random().toString(36).slice(2, 9)
 const blank = (st) => ({
   title: 'Catálogo TecnoArte', subtitle: 'Onde a tecnologia encontra a criatividade!', color: '#1d4ed8', logo: DEFAULT_LOGO, cover: '', show_prices: true,
@@ -76,7 +76,7 @@ function Editor({ row, onClose }) {
     const stocks = Object.fromEntries(items.map((i) => [i.id, stockOf(i)]))
     let s = await save(); const slug = s.slug || `${fileSlug(c.title)}-${uid().slice(0, 4)}`
     // só vai para o arquivo público o que o cliente vê; com preço escondido, o preço nem é enviado
-    await publishCatalog(slug, { ...c, items: items.map(({ id, name, desc, price, from, image, section, stk, order }) => ({ id, name, desc, from, image, section, stk: !!stk, stock: stk ? stocks[id] : null, order: !!order, price: c.show_prices ? price : null })) })
+    await publishCatalog(slug, { ...c, items: items.map(({ id, name, desc, price, from, image, section, stk, order, ...i }) => { const local = isLocal({ name, section, stk, order, local: i.local }); return { id, name, desc, from, image, section, local, stk: !local && !!stk, stock: !local && stk ? stocks[id] : null, order: !local && !!order, price: c.show_prices ? price : null } }) })
     s = await q(supabase.from('ta_catalogs').update({ slug, published_at: new Date().toISOString() }).eq('id', s.id).select().single()); setR(s); toast('Catálogo no ar!')
   })
   const link = r.published_at && r.slug ? catalogLink(r.slug) : null
@@ -111,10 +111,11 @@ function Editor({ row, onClose }) {
               <button className="btn sm" onClick={() => setAdd('capa')}><Images size={14} /> {c.cover ? 'Trocar capa' : 'Foto de capa'}</button>{c.cover && <button className="btn sm ghost" onClick={() => set({ cover: '' })}>Tirar capa</button>}</div>
           </div>
           <div className="card card-pad col">
-            <div className="row wrap gap-8"><h3 className="grow">Itens ({items.length})</h3>
+            <div className="row wrap gap-8"><h3 style={{ flex: "1 0 100%" }}>Itens ({items.length})</h3>
               <button className="btn sm primary" onClick={() => setAdd('produtos')}><Package size={14} /> Dos produtos</button>
               <button className="btn sm" onClick={() => setAdd('galeria')}><Images size={14} /> Da galeria</button>
-              <button className="btn sm" onClick={() => set({ items: [...items, { id: uid(), name: 'Novo item', desc: '', price: '', section: secs.at(-1) || '', image: '', stk: false, order: true }] })}><Plus size={14} /> Em branco</button></div>
+              <button className="btn sm" onClick={() => set({ items: [...items, { id: uid(), name: 'Novo item', desc: '', price: '', section: secs.at(-1) || '', image: '', stk: false, order: true }] })}><Plus size={14} /> Em branco</button>
+              <button className="btn sm" onClick={() => set({ items: [...items, { id: uid(), name: 'Novo serviço', desc: '', price: '', section: items.filter(isLocal).at(-1)?.section || '', image: '', local: true, stk: false, order: false }] })}><Store size={14} /> Serviço na loja</button></div>
             <datalist id="cat-secs">{secs.map((s) => <option key={s} value={s} />)}</datalist>
             {items.map((i, k) => (
               <div key={i.id} className="cat-item">
@@ -125,8 +126,9 @@ function Editor({ row, onClose }) {
                   <div className="row wrap gap-8"><MoneyInput value={i.price} onChange={(v) => upd(i.id, { price: v })} className="cat-pr" /><label className="check small"><input type="checkbox" checked={!!i.from} onChange={(e) => upd(i.id, { from: e.target.checked })} /> a partir de</label>
                     <input className="input" list="cat-secs" style={{ flex: 1, minWidth: 130 }} placeholder="Seção (ex.: Canecas)" aria-label="Seção" value={i.section || ''} onChange={(e) => upd(i.id, { section: e.target.value })} /></div>
                   <div className="row wrap gap-8" style={{ minHeight: 40 }}>
-                    <label className="check small"><input type="checkbox" checked={!!i.order} onChange={(e) => upd(i.id, { order: e.target.checked })} /> Aceita encomenda</label>
-                    <label className="check small"><input type="checkbox" checked={!!i.stk} onChange={(e) => upd(i.id, { stk: e.target.checked })} /> Tem pronto, no estoque</label>
+                    <label className="check small"><input type="checkbox" checked={isLocal(i)} onChange={(e) => upd(i.id, e.target.checked ? { local: true, order: false, stk: false } : { local: false, order: true })} /> Só na loja (o cliente só vê o valor)</label>
+                    {!isLocal(i) && <><label className="check small"><input type="checkbox" checked={!!i.order} onChange={(e) => upd(i.id, { order: e.target.checked })} /> Aceita encomenda</label>
+                    <label className="check small"><input type="checkbox" checked={!!i.stk} onChange={(e) => upd(i.id, { stk: e.target.checked })} /> Tem pronto, no estoque</label></>}
                     {i.stk && <input className="input" inputMode="decimal" style={{ width: 80 }} aria-label={`Estoque de ${i.name}`} placeholder="Qtd." value={prodOf(i) ? sys[i.pid] ?? qtyFmt(prodOf(i).stock) : i.stock ?? ''} onChange={(e) => { if (prodOf(i)) { setSys({ ...sys, [i.pid]: e.target.value }); setDirty(true) } else upd(i.id, { stock: e.target.value }) }} />}
                     {i.stk && <span className="muted small">{prodOf(i) ? 'Estoque do sistema: baixa sozinho quando você vende no caixa.' : 'Este número não baixa sozinho. Mude aqui quando vender.'}</span>}
                   </div>
@@ -178,8 +180,10 @@ function printCatalog(c) {
     .h{background:${col};color:#fff;border-radius:6mm;padding:9mm;text-align:center;margin-bottom:7mm}.h img.l{max-height:26mm;max-width:80mm}.h img.c{width:100%;height:70mm;object-fit:cover;border-radius:4mm;margin-bottom:5mm}.h h1{font-size:26px;margin:3mm 0 1mm}.h p{margin:0;font-size:14px}
     h2{color:${col};font-size:18px;border-bottom:.6mm solid ${col};padding-bottom:1.5mm;margin:6mm 0 4mm;break-after:avoid}
     .g{display:grid;grid-template-columns:repeat(3,1fr);gap:5mm}.i{break-inside:avoid;border:.3mm solid #dfe4ee;border-radius:3mm;overflow:hidden}.i img,.i .n{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#eef2fb}.i div.t{padding:3mm}.i b{font-size:13px}.i p{margin:1mm 0;color:#4b5568;font-size:11px;white-space:pre-line}.pr{color:${col};font-weight:800;font-size:15px;margin-top:1mm}
+    .sv{display:flex;justify-content:space-between;gap:6mm;padding:2mm 0;border-bottom:.2mm solid #dfe4ee;font-size:13px;break-inside:avoid}.sv b{white-space:nowrap}.sv small{display:block;color:#4b5568}h3{font-size:14px;margin:4mm 0 1mm;break-after:avoid}
     .f{margin-top:8mm;text-align:center;color:#4b5568;break-inside:avoid}.f b{color:#0f172a}
   </style><div class="h">${c.cover ? `<img class="c" src="${esc(c.cover)}">` : ''}${c.logo ? `<img class="l" src="${esc(c.logo)}">` : ''}<h1>${esc(c.title)}</h1><p>${esc(c.subtitle)}</p></div>
   ${sectionsOf(c).map(([s, it]) => `${s ? `<h2>${esc(s)}</h2>` : ''}<div class="g">${it.map((i) => `<div class="i">${i.image ? `<img src="${esc(i.image)}">` : '<div class="n"></div>'}<div class="t"><b>${esc(i.name)}</b><p>${esc(i.desc)}</p><div class="pr">${esc(priceText(c, i))}</div></div></div>`).join('')}</div>`).join('')}
+  ${sectionsOf(c, true).length ? `<h2>Serviços na loja</h2><p>Feitos na hora, somente no local.</p>${sectionsOf(c, true).map(([s, it]) => `${s ? `<h3>${esc(s)}</h3>` : ''}${it.map((i) => `<div class="sv"><span>${esc(i.name)}${i.desc ? `<small>${esc(i.desc)}</small>` : ''}</span><b>${esc(priceText(c, i))}</b></div>`).join('')}`).join('')}` : ''}
   <div class="f"><p>${esc(c.note)}</p><b>${c.whatsapp ? `WhatsApp ${esc(c.whatsapp)}` : ''}${c.instagram ? ` · @${esc(c.instagram.replace('@', ''))}` : ''}</b><p>${esc(c.hours)}</p></div>`, { title: esc(c.title) })
 }
