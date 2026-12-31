@@ -31,7 +31,7 @@ export default function Catalogos() {
       <div className="row end mb-16"><button className="btn primary" onClick={() => setEdit({ data: blank(settings) })}><Plus size={16} /> Novo catálogo</button></div>
       <div className="grid g3">{data.map((c) => (
         <button key={c.id} className="card cat-card" onClick={() => setEdit(c)}>
-          <div className="cat-thumbs">{(c.data.items || []).filter((i) => i.image).slice(0, 3).map((i) => <img key={i.id} src={i.image} alt="" />)}</div>
+          <div className="cat-thumb"><img src={DEFAULT_LOGO} alt="" /></div>
           <div className="card-pad"><b>{c.data.title}</b><div className="muted small">{(c.data.items || []).length} itens · {dateFmt(c.updated_at)}</div><div className="mt-8">{c.published_at ? <Badge tone="ok">No ar</Badge> : <Badge>Só na loja</Badge>}</div></div>
         </button>))}</div>
     </>

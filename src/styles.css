@@ -364,7 +364,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .gal button.on { border-color: var(--brand); }
 .gal figure { margin: 0; overflow: hidden; } .gal figure img { border-radius: 0; } .gal figcaption { padding: 10px 12px; }
 .cat-card { padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; overflow: hidden; }
-.cat-thumbs { display: flex; height: 120px; background: var(--brand-50); } .cat-thumbs img { flex: 1; min-width: 0; object-fit: cover; }
+.cat-thumb { display: grid; place-items: center; height: 150px; padding: 12px; background: #05070d; } .cat-thumb img { max-width: 100%; height: 126px; object-fit: contain; }
 .cat-item { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
 .cat-pic { width: 84px; height: 84px; border-radius: 10px; border: 1px dashed var(--border-strong); background: var(--surface-2); padding: 0; overflow: hidden; cursor: pointer; color: var(--muted); flex-shrink: 0; }
 .cat-pic img { width: 100%; height: 100%; object-fit: cover; } .cat-pr { width: 130px; }
