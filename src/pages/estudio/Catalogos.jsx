@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, BookOpen, Copy, ExternalLink, Globe, ImagePlus, Images, Link2, MessageCircle, Package, Plus, Printer, Trash2 } from 'lucide-react'
 import { supabase, q } from '../../lib/supabase'
 import { useApp, useLoad } from '../../lib/store'
-import { money, dateFmt } from '../../lib/format'
+import { money, dateFmt, qtyFmt } from '../../lib/format'
 import { fileSlug } from '../../lib/arte'
-import { listGallery, saveToGallery, publishCatalog, unpublishCatalog, catalogLink } from '../../lib/estudio'
+import { listGallery, saveToGallery, publishCatalog, unpublishCatalog, catalogLink, isCounter } from '../../lib/estudio'
 import { DEFAULT_LOGO } from '../../config'
 import { Badge, Empty, Input, Loading, Modal, MoneyInput, SearchBox, Textarea } from '../../components/ui'
 import CatalogView, { priceText, sectionsOf } from '../../components/CatalogView'
 import { printHTML } from '../../lib/print'
 
+const parse = (v) => Number(String(v ?? '').replace(/\./g, (m, k, s) => s.includes(',') ? '' : m).replace(',', '.')) || 0
+/** Preenche estoque e encomenda pelo tipo do produto; serviço de balcão (cópia, plastificação…) fica sem os dois */
+const withOffer = (i, p) => { const b = isCounter(i); return { ...i, pid: p?.id ?? null, order: !b, stk: !b && !!p?.track_stock && p.type !== 'servico' } }
 const uid = () => Math.random().toString(36).slice(2, 9)
 const blank = (st) => ({
   title: 'Catálogo TecnoArte', subtitle: 'Onde a tecnologia encontra a criatividade!', color: '#1d4ed8', logo: DEFAULT_LOGO, cover: '', show_prices: true,
@@ -46,18 +49,34 @@ function Editor({ row, onClose }) {
   const items = c.items || []
   const upd = (id, p) => set({ items: items.map((i) => i.id === id ? { ...i, ...p } : i) })
   const move = (k, d) => { const a = [...items], t = k + d; if (t < 0 || t >= a.length) return; [a[k], a[t]] = [a[t], a[k]]; set({ items: a }) }
+  // estoque: item ligado a um produto que controla estoque usa o número do sistema; os outros, o digitado aqui
+  const { data: prods, reload: reloadProds } = useLoad(() => q(supabase.from('ta_products').select('id,name,type,stock,track_stock').eq('active', true)), [])
+  const [sys, setSys] = useState({}) // estoque do sistema editado aqui, ainda não salvo { idProduto: texto }
+  const prodOf = (i) => { const p = i.pid && prods?.find((x) => x.id === i.pid); return p && p.track_stock && p.type !== 'servico' ? p : null }
+  const stockOf = (i) => { const p = prodOf(i); return p ? (sys[p.id] !== undefined ? parse(sys[p.id]) : Number(p.stock)) : parse(i.stock) }
+  useEffect(() => { // itens antigos, de antes do estoque e da encomenda: preenche o mais provável
+    if (!prods || !(c.items || []).some((i) => i.order === undefined)) return
+    set({ items: c.items.map((i) => i.order === undefined ? withOffer(i, prods.find((p) => p.id === i.pid) || prods.find((p) => p.name === i.name)) : i) })
+  }, [prods, c.items]) // eslint-disable-line
   const secs = useMemo(() => [...new Set(items.map((i) => i.section).filter(Boolean))], [items])
 
   async function save() {
+    for (const [id, v] of Object.entries(sys)) { // passa por movimentação, como no cadastro do produto
+      if (String(v).trim() === '') continue
+      const now = await q(supabase.from('ta_products').select('stock').eq('id', id).single()), diff = +(parse(v) - Number(now.stock)).toFixed(3)
+      if (diff) await q(supabase.from('ta_stock_movements').insert({ product_id: Number(id), type: 'ajuste', qty: diff, reason: 'Ajuste no catálogo' }))
+    }
+    if (Object.keys(sys).length) { setSys({}); reloadProds() }
     const s = r.id ? await q(supabase.from('ta_catalogs').update({ data: c, updated_at: new Date().toISOString() }).eq('id', r.id).select().single()) : await q(supabase.from('ta_catalogs').insert({ data: c }).select().single())
     setR(s); setDirty(false); return s
   }
   const run = (fn) => async () => { setBusy(true); try { await fn() } catch (e) { toast(e.message, 'bad') } finally { setBusy(false) } }
   const publish = run(async () => {
     if (!items.length) { toast('Coloque pelo menos um item', 'warn'); return }
+    const stocks = Object.fromEntries(items.map((i) => [i.id, stockOf(i)]))
     let s = await save(); const slug = s.slug || `${fileSlug(c.title)}-${uid().slice(0, 4)}`
     // só vai para o arquivo público o que o cliente vê; com preço escondido, o preço nem é enviado
-    await publishCatalog(slug, { ...c, items: items.map(({ id, name, desc, price, from, image, section }) => ({ id, name, desc, from, image, section, price: c.show_prices ? price : null })) })
+    await publishCatalog(slug, { ...c, items: items.map(({ id, name, desc, price, from, image, section, stk, order }) => ({ id, name, desc, from, image, section, stk: !!stk, stock: stk ? stocks[id] : null, order: !!order, price: c.show_prices ? price : null })) })
     s = await q(supabase.from('ta_catalogs').update({ slug, published_at: new Date().toISOString() }).eq('id', s.id).select().single()); setR(s); toast('Catálogo no ar!')
   })
   const link = r.published_at && r.slug ? catalogLink(r.slug) : null
@@ -95,7 +114,7 @@ function Editor({ row, onClose }) {
             <div className="row wrap gap-8"><h3 className="grow">Itens ({items.length})</h3>
               <button className="btn sm primary" onClick={() => setAdd('produtos')}><Package size={14} /> Dos produtos</button>
               <button className="btn sm" onClick={() => setAdd('galeria')}><Images size={14} /> Da galeria</button>
-              <button className="btn sm" onClick={() => set({ items: [...items, { id: uid(), name: 'Novo item', desc: '', price: '', section: secs.at(-1) || '', image: '' }] })}><Plus size={14} /> Em branco</button></div>
+              <button className="btn sm" onClick={() => set({ items: [...items, { id: uid(), name: 'Novo item', desc: '', price: '', section: secs.at(-1) || '', image: '', stk: false, order: true }] })}><Plus size={14} /> Em branco</button></div>
             <datalist id="cat-secs">{secs.map((s) => <option key={s} value={s} />)}</datalist>
             {items.map((i, k) => (
               <div key={i.id} className="cat-item">
@@ -105,18 +124,24 @@ function Editor({ row, onClose }) {
                   <Textarea value={i.desc} aria-label="Descrição" placeholder="Descrição (tamanho, material, prazo…)" style={{ minHeight: 54 }} onChange={(e) => upd(i.id, { desc: e.target.value })} />
                   <div className="row wrap gap-8"><MoneyInput value={i.price} onChange={(v) => upd(i.id, { price: v })} className="cat-pr" /><label className="check small"><input type="checkbox" checked={!!i.from} onChange={(e) => upd(i.id, { from: e.target.checked })} /> a partir de</label>
                     <input className="input" list="cat-secs" style={{ flex: 1, minWidth: 130 }} placeholder="Seção (ex.: Canecas)" aria-label="Seção" value={i.section || ''} onChange={(e) => upd(i.id, { section: e.target.value })} /></div>
+                  <div className="row wrap gap-8" style={{ minHeight: 40 }}>
+                    <label className="check small"><input type="checkbox" checked={!!i.order} onChange={(e) => upd(i.id, { order: e.target.checked })} /> Aceita encomenda</label>
+                    <label className="check small"><input type="checkbox" checked={!!i.stk} onChange={(e) => upd(i.id, { stk: e.target.checked })} /> Tem pronto, no estoque</label>
+                    {i.stk && <input className="input" inputMode="decimal" style={{ width: 80 }} aria-label={`Estoque de ${i.name}`} placeholder="Qtd." value={prodOf(i) ? sys[i.pid] ?? qtyFmt(prodOf(i).stock) : i.stock ?? ''} onChange={(e) => { if (prodOf(i)) { setSys({ ...sys, [i.pid]: e.target.value }); setDirty(true) } else upd(i.id, { stock: e.target.value }) }} />}
+                    {i.stk && <span className="muted small">{prodOf(i) ? 'Estoque do sistema: baixa sozinho quando você vende no caixa.' : 'Este número não baixa sozinho. Mude aqui quando vender.'}</span>}
+                  </div>
                 </div>
                 <div className="col gap-4"><button className="btn sm icon" aria-label="Subir" disabled={!k} onClick={() => move(k, -1)}><ArrowUp size={14} /></button><button className="btn sm icon" aria-label="Descer" disabled={k === items.length - 1} onClick={() => move(k, 1)}><ArrowDown size={14} /></button><button className="btn sm icon danger" aria-label="Tirar" onClick={() => set({ items: items.filter((x) => x.id !== i.id) })}><Trash2 size={14} /></button></div>
               </div>))}
             {!items.length && <p className="muted" style={{ margin: 0 }}>Comece trazendo seus produtos ou as fotos da galeria.</p>}
           </div>
         </div>
-        <div className="card cat-preview"><CatalogView c={c} /></div>
+        <div className="card cat-preview"><CatalogView c={{ ...c, items: items.map((i) => ({ ...i, stock: stockOf(i) })) }} /></div>
       </div>
-      {add === 'produtos' && <PickProducts onClose={() => setAdd(null)} onAdd={(ps) => { set({ items: [...items, ...ps.map((p) => ({ id: uid(), name: p.name, desc: p.description || '', price: Number(p.price) || '', image: p.image_url || '', section: p.cat || '' }))] }); setAdd(null) }} />}
+      {add === 'produtos' && <PickProducts onClose={() => setAdd(null)} onAdd={(ps) => { set({ items: [...items, ...ps.map((p) => withOffer({ id: uid(), name: p.name, desc: p.description || '', price: Number(p.price) || '', image: p.image_url || '', section: p.cat || '' }, p))] }); setAdd(null) }} />}
       {(add === 'galeria' || add === 'capa' || add?.item) && <PickPhoto many={add === 'galeria'} onClose={() => setAdd(null)} onPick={(g) => {
         if (add === 'capa') set({ cover: g[0].url }); else if (add?.item) upd(add.item, { image: g[0].url })
-        else set({ items: [...items, ...g.map((x) => ({ id: uid(), name: x.name.replace(/^./, (l) => l.toUpperCase()), desc: '', price: '', image: x.url, section: '' }))] })
+        else set({ items: [...items, ...g.map((x) => ({ id: uid(), name: x.name.replace(/^./, (l) => l.toUpperCase()), desc: '', price: '', image: x.url, section: '', stk: false, order: true }))] })
         setAdd(null)
       }} />}
     </>
@@ -126,7 +151,7 @@ function Editor({ row, onClose }) {
 function PickProducts({ onClose, onAdd }) {
   const { categories } = useApp()
   const [term, setTerm] = useState(''), [sel, setSel] = useState([])
-  const { data } = useLoad(async () => (await q(supabase.from('ta_products').select('id,name,description,price,image_url,category_id').eq('active', true).neq('type', 'materia_prima').order('name'))).map((p) => ({ ...p, cat: categories.find((x) => x.id === p.category_id)?.name })), [])
+  const { data } = useLoad(async () => (await q(supabase.from('ta_products').select('id,name,description,price,image_url,category_id,type,stock,track_stock').eq('active', true).neq('type', 'materia_prima').order('name'))).map((p) => ({ ...p, cat: categories.find((x) => x.id === p.category_id)?.name })), [])
   const list = (data || []).filter((p) => p.name.toLowerCase().includes(term.toLowerCase()))
   return <Modal title="Escolha os produtos" onClose={onClose} footer={<button className="btn primary" disabled={!sel.length} onClick={() => onAdd(data.filter((p) => sel.includes(p.id)))}>Colocar {sel.length || ''} no catálogo</button>}>
     <SearchBox value={term} onChange={setTerm} autoFocus />

@@ -25,6 +25,13 @@ export async function publishCatalog(slug, data) {
   await q(supabase.storage.from('tecnoarte').upload(catPath(slug), blob, { upsert: true, cacheControl: '60', contentType: 'application/json' }))
 }
 export const unpublishCatalog = (slug) => q(supabase.storage.from('tecnoarte').remove([catPath(slug)]))
+/** Serviço feito na hora, no balcão: não tem encomenda nem estoque para mostrar */
+export const isCounter = (i) => { const t = `${i.name || ''} ${i.section || ''}`; return /c[óo]pia|xerox|plastifica|lamina[çc]|encaderna/i.test(t) || (/impress[ãa]o/i.test(t) && /\ba[34]\b|p&b|preto e branco/i.test(t) && !/3d/i.test(t)) }
+/** Estoque ao vivo dos itens de um catálogo publicado: { idDoItem: quantidade } */
+export async function fetchCatalogStock(slug) {
+  const { data, error } = await supabase.rpc('ta_catalog_stock', { p_slug: slug })
+  return error ? {} : data || {}
+}
 export async function fetchCatalog(slug) {
   if (!/^[a-z0-9-]+$/.test(slug || '')) return null
   const r = await fetch(`${pub(catPath(slug))}?t=${Math.floor(Date.now() / 60000)}`)
